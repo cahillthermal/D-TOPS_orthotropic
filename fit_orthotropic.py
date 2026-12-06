@@ -36,6 +36,7 @@ def fit_orthotropic(
     fit_freq_range=None,
     fit_target='ratio',
     apply_leaking_correction=True,
+    max_fit_points=None,
     **model_kwargs,
 ):
     """
@@ -168,29 +169,42 @@ def fit_orthotropic(
     if not (lower_b <= initial_val <= upper_b):
         initial_val = np.clip(initial_val, lower_b, upper_b)
 
-    # 5. Residual function
+    # 5. Frequency subsampling for optimization iterations (optional)
+    if max_fit_points is not None and len(fd_fit) > max_fit_points:
+        sub_idx = np.round(np.linspace(0, len(fd_fit) - 1, max_fit_points)).astype(int)
+        fd_opt = fd_fit[sub_idx]
+        V_in_opt = Vcorrected_in_fit[sub_idx]
+        V_out_opt = Vcorrected_out_fit[sub_idx]
+        ratio_exp_opt = ratio_exp_fit[sub_idx]
+    else:
+        fd_opt = fd_fit
+        V_in_opt = Vcorrected_in_fit
+        V_out_opt = Vcorrected_out_fit
+        ratio_exp_opt = ratio_exp_fit
+
+    # 6. Residual function
     call_kwargs = dict(model_kwargs)
 
     def residuals(param_arr):
         val = float(param_arr[0])
         call_kwargs[param_to_fit] = val
-        theta, _, _, det_factor = calculate_theta_orthotropic(fd_fit, **call_kwargs)
+        theta, _, _, det_factor = calculate_theta_orthotropic(fd_opt, **call_kwargs)
 
         if fit_target.lower() == 'voltage':
             V_signal = det_factor * theta * V_SUM / np.sqrt(2.0)
             V_sim_in = np.real(V_signal)
             V_sim_out = np.imag(V_signal)
-            res_in = (V_sim_in - Vcorrected_in_fit) / np.maximum(np.abs(Vcorrected_in_fit), 1e-7)
-            res_out = (V_sim_out - Vcorrected_out_fit) / np.maximum(np.abs(Vcorrected_out_fit), 1e-7)
+            res_in = (V_sim_in - V_in_opt) / np.maximum(np.abs(V_in_opt), 1e-7)
+            res_out = (V_sim_out - V_out_opt) / np.maximum(np.abs(V_out_opt), 1e-7)
             return np.concatenate([res_in, res_out])
         else:
             # Fit ratio -Vin/Vout = -real(theta)/imag(theta)
             sim_ratio = -np.real(theta) / np.imag(theta)
             # Relative residual for ratio
-            res_ratio = (sim_ratio - ratio_exp_fit) / np.maximum(np.abs(ratio_exp_fit), 1e-2)
+            res_ratio = (sim_ratio - ratio_exp_opt) / np.maximum(np.abs(ratio_exp_opt), 1e-2)
             return res_ratio
 
-    # 6. Run non-linear least squares optimization
+    # 7. Run non-linear least squares optimization
     res = scipy.optimize.least_squares(
         residuals,
         [initial_val],

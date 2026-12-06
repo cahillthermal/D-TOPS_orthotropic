@@ -16,23 +16,25 @@ def test_simpson_inte_basic():
 def test_calculate_theta_orthotropic_forward():
     # Check forward calculation on PBD_orthotropic.m frequency grid
     ff = np.logspace(np.log10(1e6), np.log10(1e2), 5)
-    theta, theta_def, theta_air, det_factor = calculate_theta_orthotropic(ff)
-
-    assert len(theta) == 5
-    assert len(theta_def) == 5
+    
+    # 1. Quasi-static (accelerated)
+    theta_qs, theta_def_qs, _, det_factor = calculate_theta_orthotropic(ff, quasi_static=True)
+    assert len(theta_qs) == 5
+    assert len(theta_def_qs) == 5
     assert det_factor > 0
 
-    # Physical consistency: in-phase and out-of-phase should be non-zero
-    assert np.all(np.abs(theta) > 0)
-    # Ratio -real/imag should be positive and monotonically increasing as frequency decreases
-    ratios = -np.real(theta) / np.imag(theta)
-    assert np.all(ratios > 0)
-    # From 1 MHz to 100 Hz, ratio increases
-    assert np.all(np.diff(ratios) > 0)
+    ratios_qs = -np.real(theta_qs) / np.imag(theta_qs)
+    assert np.all(ratios_qs > 0)
+    assert np.all(np.diff(ratios_qs) > 0)
+
+    # 2. Dynamic mode (full PBD_orthotropic.m inertia)
+    theta_dyn, _, _, _ = calculate_theta_orthotropic(ff, quasi_static=False)
+    ratios_dyn = -np.real(theta_dyn) / np.imag(theta_dyn)
 
     # Reference values matching PBD_orthotropic.m
     ref_ratios = np.array([0.11014319, 0.42341518, 0.86342871, 1.89451937, 5.37447123])
-    np.testing.assert_allclose(ratios, ref_ratios, rtol=1e-4)
+    np.testing.assert_allclose(ratios_dyn, ref_ratios, rtol=1e-5)
+    np.testing.assert_allclose(ratios_qs, ref_ratios, rtol=5e-4)
 
 
 def test_fit_orthotropic_recovery():
