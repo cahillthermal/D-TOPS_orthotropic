@@ -12,7 +12,6 @@ DEFAULT_PARAM_CONFIG = {
     'sigma_x_2': {'default': 0.2, 'bounds': (1e-4, 1000.0)},
     'sigma_y_2': {'default': 0.3, 'bounds': (1e-4, 1000.0)},
     'sigma_z_2': {'default': 0.4, 'bounds': (1e-4, 1000.0)},
-    'G_12': {'default': 100e6, 'bounds': (1e5, 1e9)},
     'capac_2': {'default': 1.72e6, 'bounds': (1e4, 1e7)},
     'alpha_T_2_x': {'default': 20e-6, 'bounds': (1e-8, 1e-3)},
     'alpha_T_2_y': {'default': 15e-6, 'bounds': (1e-8, 1e-3)},
@@ -140,6 +139,12 @@ def fit_orthotropic(
         raise ValueError(f"No experimental frequency points found in range {fit_freq_range}")
 
     # 4. Resolve parameter initial guess and bounds
+    if param_to_fit == 'G_12':
+        raise ValueError(
+            "G_12 (interface thermal conductance) cannot be used as a fitting parameter in D-TOPS analysis "
+            "(frequencies < 5 MHz lack sensitivity to G_12). Set G_12 as a fixed modeling parameter via G_12=<value> instead."
+        )
+
     sig = inspect.signature(calculate_theta_orthotropic)
     if param_to_fit not in sig.parameters:
         raise ValueError(

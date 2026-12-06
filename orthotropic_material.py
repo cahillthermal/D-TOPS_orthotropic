@@ -17,6 +17,7 @@ def run_simulation(
     param_bounds=None,
     fit_freq_range=(3e4, 2e5),
     fit_target='ratio',
+    G_12=100e6,
     plot_results=True,
     sim_freq_range=(1e2, 1e6),
     sim_num_freq=40,
@@ -63,6 +64,8 @@ def run_simulation(
     """
     fit_info = None
     active_kwargs = dict(model_kwargs)
+    if G_12 is not None:
+        active_kwargs['G_12'] = G_12
 
     # 1. Experimental data loading (if requested or available)
     exp_loaded = False
@@ -265,7 +268,7 @@ if __name__ == '__main__':
         '--param',
         type=str,
         default='sigma_x_2',
-        help='Parameter to fit (default: sigma_x_2; e.g. sigma_y_2, sigma_z_2, G_12)',
+        help='Parameter to fit (default: sigma_x_2; e.g. sigma_y_2, sigma_z_2, capac_2)',
     )
     parser.add_argument('--init', type=float, default=None, help='Initial value for fitted parameter')
     parser.add_argument('--fmin', type=float, default=3e4, help='Minimum frequency for fitting (Hz)')
@@ -280,7 +283,7 @@ if __name__ == '__main__':
     parser.add_argument('--sigma_x_2', type=float, default=None, help='In-plane thermal conductivity along x (W/m-K)')
     parser.add_argument('--sigma_y_2', type=float, default=None, help='In-plane thermal conductivity along y (W/m-K)')
     parser.add_argument('--sigma_z_2', type=float, default=None, help='Cross-plane thermal conductivity along z (W/m-K)')
-    parser.add_argument('--G_12', type=float, default=None, help='Thermal boundary conductance (W/m^2-K)')
+    parser.add_argument('--G_12', type=float, default=None, help='Thermal boundary conductance for modeling (W/m^2-K; default: 100e6)')
     parser.add_argument('--phi', type=float, default=None, help='Beam offset angle relative to x-axis (rad)')
 
     args = parser.parse_args()

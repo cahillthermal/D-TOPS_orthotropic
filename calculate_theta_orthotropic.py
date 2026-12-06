@@ -32,7 +32,7 @@ def calculate_theta_orthotropic(
     C12_0_1=60.5e9,
     C44_0_1=28.3e9,
     flag_texture=1,
-    # Interface
+    # Interface thermal conductance (W/m^2-K); set for modeling, defaults to 100e6 from PBD_orthotropic.m
     G_12=100e6,
     # Layer 2 (Bulk orthotropic material, semi-infinite)
     sigma_x_2=0.2,
@@ -303,6 +303,7 @@ def calculate_theta_orthotropic(
         B_1_base_all.append(B_1_base)
         B_2_base_all.append(B_2_base)
 
+    R_12 = (1.0 / G_12) if (G_12 is not None and G_12 > 0) else 0.0
     c11_ratio_21 = C11_2 / C11_1
 
     # In quasi-static mode, precompute eigenvalues and BCM once across all frequencies
@@ -409,13 +410,17 @@ def calculate_theta_orthotropic(
             M1_01 = -tanh_z1 / (sigma_1 * zeta_1)
             M1_10 = -tanh_z1 * sigma_1 * zeta_1
 
-            M12M1_00 = 1.0 - (1.0 / G_12) * M1_10
-            M12M1_01 = M1_01 - 1.0 / G_12
-
-            M2_01 = -1.0 / (sigma_z_2 * zeta_2)
             M2_10 = -sigma_z_2 * zeta_2
-            M_10 = M2_10 * M12M1_00 + M1_10
-            M_11 = M2_10 * M12M1_01 + 1.0
+
+            if R_12 > 0.0:
+                M12M1_00 = 1.0 - R_12 * M1_10
+                M12M1_01 = M1_01 - R_12
+                M_10 = M2_10 * M12M1_00 + M1_10
+                M_11 = M2_10 * M12M1_01 + 1.0
+            else:
+                # Perfect thermal contact (R_12 = 0)
+                M_10 = M2_10 + M1_10
+                M_11 = M2_10 * M1_01 + 1.0
 
             G_d = -M_11 / M_10
             G_u = 1.0 / (sigma_0 * zeta_0)
@@ -425,7 +430,10 @@ def calculate_theta_orthotropic(
             f_s_d = theta_s / G_d
             cosh_z1 = np.cosh(zeta_1h_1)
             theta_bot_1 = (theta_s + M1_01 * f_s_d) * cosh_z1
-            theta_top_2 = (M12M1_00 * theta_s + M12M1_01 * f_s_d) * cosh_z1
+            if R_12 > 0.0:
+                theta_top_2 = (M12M1_00 * theta_s + M12M1_01 * f_s_d) * cosh_z1
+            else:
+                theta_top_2 = theta_bot_1
 
             exp_z1 = np.exp(zeta_1h_1)
             exp_neg_z1 = np.exp(-zeta_1h_1)
