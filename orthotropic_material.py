@@ -280,11 +280,11 @@ if __name__ == '__main__':
         choices=['ratio', 'voltage'],
         help='Fitting objective target (ratio or voltage, default: ratio)',
     )
-    parser.add_argument('--sigma_x_2', type=float, default=None, help='In-plane thermal conductivity along x (W/m-K)')
-    parser.add_argument('--sigma_y_2', type=float, default=None, help='In-plane thermal conductivity along y (W/m-K)')
-    parser.add_argument('--sigma_z_2', type=float, default=None, help='Cross-plane thermal conductivity along z (W/m-K)')
+    parser.add_argument('--sigma_x_2', type=float, default=None, help='In-plane thermal conductivity along polymer draw direction x (W/m-K; default: 15.0)')
+    parser.add_argument('--sigma_y_2', type=float, default=None, help='Transverse in-plane thermal conductivity along y (W/m-K; default: 0.20)')
+    parser.add_argument('--sigma_z_2', type=float, default=None, help='Transverse cross-plane thermal conductivity along z (W/m-K; default: 0.20)')
     parser.add_argument('--G_12', type=float, default=None, help='Thermal boundary conductance for modeling (W/m^2-K; default: 100e6)')
-    parser.add_argument('--phi', type=float, default=None, help='Beam offset angle relative to x-axis (rad)')
+    parser.add_argument('--phi', type=float, default=None, help='Beam offset angle relative to x-axis (rad; default: 0.0 aligned with high-k draw axis)')
 
     args = parser.parse_args()
 

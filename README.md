@@ -8,15 +8,15 @@ Python package for analyzing Dual-beam Thermal Objective / Photothermal Beam Def
 
 The model calculates the probe beam deflection angle ($\theta$) caused by surface deformation from thermal expansion in a layered structure under periodic laser heating:
 
-1. **Layer 0 (Air):** Semi-infinite medium ($\sigma_0, C_0$).
-2. **Layer 1 (Metal Coating):** Thin film with thickness $h_1$, thermal properties ($\sigma_1, C_1$), and (111) or (110) crystallographic texture elastic constants ($C_{ij}^{(1)}$).
-3. **Interface (1/2):** Thermal boundary conductance $G_{12}$ (defaults to $100 \times 10^6\text{ W/m}^2\text{-K}$ from `PBD_orthotropic.m`). Because D-TOPS frequencies are below 5 MHz, $G_{12}$ is not sensitive enough to be extracted as a fit parameter and is instead set by the user as a modeling parameter.
-4. **Layer 2 (Bulk Orthotropic Material):** Semi-infinite material with orthotropic symmetry ($h_2 \gg w_{rms}, r_0$):
-   - Principal thermal conductivities: $\sigma_{x,2}$, $\sigma_{y,2}$, $\sigma_{z,2}$
-   - Anisotropy ratios: $\eta_{x,2} = \sigma_{x,2}/\sigma_{z,2}$, $\eta_{y,2} = \sigma_{y,2}/\sigma_{z,2}$
-   - Volumetric heat capacity: $C_2$
-   - Linear thermal expansion coefficients: $\alpha_{T,x,2}$, $\alpha_{T,y,2}$, $\alpha_{T,z,2}$
-   - 9 independent elastic constants: $C_{11,2}, C_{22,2}, C_{33,2}, C_{12,2}, C_{13,2}, C_{23,2}, C_{44,2}, C_{55,2}, C_{66,2}$
+1. **Layer 0 (Air):** Semi-infinite medium ($\sigma_0 = 0.028\text{ W/m-K}, C_0 = 1192\text{ J/m}^3\text{-K}$).
+2. **Layer 1 (Metal Coating):** 85 nm thin film (e.g. Al with (111) fiber texture, $\sigma_1 = 165\text{ W/m-K}, C_1 = 2.42\text{ MJ/m}^3\text{-K}$).
+3. **Interface (1/2):** Thermal boundary conductance $G_{12}$ (defaults to $100 \times 10^6\text{ W/m}^2\text{-K}$). Because D-TOPS frequencies are below 5 MHz, $G_{12}$ is not sensitive enough to be extracted as a fit parameter and is instead set by the user as a modeling parameter.
+4. **Layer 2 (Bulk Material):** Semi-infinite highly oriented drawn polyethylene (PE):
+   - **Coordinate alignment:** The polymer chain draw direction / crystal alignment is along the in-plane $x$-axis.
+   - **Beam offset orientation:** The probe beam offset $\vec{r}_0$ is oriented along the in-plane crystal alignment direction ($\phi = 0.0\text{ rad}$, parallel to $x$).
+   - **Thermal conductivities:** High axial in-plane conductivity $\sigma_{x,2} = 15.0\text{ W/m-K}$; low transverse conductivities $\sigma_{y,2} = 0.20\text{ W/m-K}$ and $\sigma_{z,2} = 0.20\text{ W/m-K}$.
+   - **Thermal expansion (CTE):** Axial $\alpha_{T,x,2} = -10 \times 10^{-6}\text{ K}^{-1}$ (negative due to polymer chain librations); transverse $\alpha_{T,y,2} = \alpha_{T,z,2} = 150 \times 10^{-6}\text{ K}^{-1}$ (van der Waals inter-chain expansion).
+   - **Elastic stiffness:** Anisotropic stiffness reflecting covalent chain backbone vs van der Waals inter-chain bonding ($C_{11,2} = 80\text{ GPa}$, $C_{22,2} = C_{33,2} = 4.0\text{ GPa}$, $C_{44,2} = 1.0\text{ GPa}$, $C_{55,2} = C_{66,2} = 1.5\text{ GPa}$, $\rho_2 = 970\text{ kg/m}^3$).
 
 The model solves the coupled thermal transfer matrix problem in 2D reciprocal space $(p, \psi)$ and the generalized elastodynamic eigenvalue problems in layers 1 and 2, applying decaying boundary conditions into the semi-infinite bulk substrate ($z \to \infty$). Deflection angle $\theta$ is integrated over $(p, \psi)$ with the TOPS geometric projection kernel.
 

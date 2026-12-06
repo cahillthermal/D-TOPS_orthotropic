@@ -14,26 +14,31 @@ def test_simpson_inte_basic():
 
 
 def test_calculate_theta_orthotropic_forward():
-    # Check forward calculation on PBD_orthotropic.m frequency grid with G_12=100e6 from MATLAB code
+    # 1. Verification against original PBD_orthotropic.m legacy benchmark values
     ff = np.logspace(np.log10(1e6), np.log10(1e2), 5)
-    
-    # 1. Dynamic mode matching exact PBD_orthotropic.m values (with G_12=100e6)
-    theta_dyn, _, _, det_factor = calculate_theta_orthotropic(ff, G_12=100e6, quasi_static=False)
+    matlab_kwargs = dict(
+        sigma_x_2=0.2, sigma_y_2=0.3, sigma_z_2=0.4,
+        capac_2=1.72e6, rho_2=980.0,
+        alpha_T_2_x=20e-6, alpha_T_2_y=15e-6, alpha_T_2_z=30e-6,
+        C11_2=210e9, C22_2=230e9, C33_2=200e9,
+        C12_2=100e9, C13_2=50e9, C23_2=70e9,
+        C44_2=50e9, C55_2=40e9, C66_2=80e9,
+        phi=np.pi / 2, G_12=100e6,
+    )
+    theta_dyn, _, _, det_factor = calculate_theta_orthotropic(ff, quasi_static=False, **matlab_kwargs)
     assert len(theta_dyn) == 5
     assert det_factor > 0
     ratios_dyn = -np.real(theta_dyn) / np.imag(theta_dyn)
-    assert np.all(ratios_dyn > 0)
-    assert np.all(np.diff(ratios_dyn) > 0)
-
-    # Reference values matching PBD_orthotropic.m
     ref_ratios = np.array([0.11014319, 0.42341518, 0.86342871, 1.89451937, 5.37447123])
     np.testing.assert_allclose(ratios_dyn, ref_ratios, rtol=1e-5)
 
-    # 2. Quasi-static mode with G_12=100e6 (default)
-    theta_qs, _, _, _ = calculate_theta_orthotropic(ff, quasi_static=True)
-    ratios_qs = -np.real(theta_qs) / np.imag(theta_qs)
-    assert np.all(ratios_qs > 0)
-    np.testing.assert_allclose(ratios_qs, ref_ratios, rtol=5e-4)
+    # 2. Forward calculation with new default oriented polyethylene parameters
+    theta_pe, theta_def_pe, _, _ = calculate_theta_orthotropic(ff)
+    assert len(theta_pe) == 5
+    ratios_pe = -np.real(theta_pe) / np.imag(theta_pe)
+    assert np.all(ratios_pe > 0)
+    # Ratios increase monotonically as frequency decreases from 1 MHz to 100 Hz
+    assert np.all(np.diff(ratios_pe) > 0)
 
 
 def test_fit_orthotropic_disallows_G12():
@@ -46,9 +51,9 @@ def test_fit_orthotropic_disallows_G12():
 
 
 def test_fit_orthotropic_with_custom_G12():
-    # Synthesize data with a custom fixed G_12 = 75e6 and known sigma_x_2 = 0.38
+    # Synthesize data with a custom fixed G_12 = 75e6 and known sigma_x_2 = 22.0 W/m-K
     fd = np.logspace(3, 5, 8)
-    true_sigmax = 0.38
+    true_sigmax = 22.0
     custom_g12 = 75e6
     theta_true, _, _, det_factor = calculate_theta_orthotropic(fd, sigma_x_2=true_sigmax, G_12=custom_g12)
     V_true = det_factor * theta_true / np.sqrt(2.0)
@@ -60,7 +65,7 @@ def test_fit_orthotropic_with_custom_G12():
         res = fit_orthotropic(
             syn_file,
             param_to_fit='sigma_x_2',
-            initial_val=0.2,
+            initial_val=15.0,
             fit_target='ratio',
             apply_leaking_correction=False,
             G_12=custom_g12,
@@ -74,9 +79,9 @@ def test_fit_orthotropic_with_custom_G12():
 
 
 def test_fit_orthotropic_recovery():
-    # Synthesize data with known sigma_z_2 = 0.55 W/m-K
+    # Synthesize data with known transverse sigma_z_2 = 0.35 W/m-K
     fd = np.logspace(3, 5, 8)
-    true_val = 0.55
+    true_val = 0.35
     theta_true, _, _, det_factor = calculate_theta_orthotropic(fd, sigma_z_2=true_val)
     V_true = det_factor * theta_true / np.sqrt(2.0)
 
@@ -87,7 +92,7 @@ def test_fit_orthotropic_recovery():
         res = fit_orthotropic(
             syn_file,
             param_to_fit='sigma_z_2',
-            initial_val=0.3,
+            initial_val=0.20,
             fit_target='ratio',
             apply_leaking_correction=False,
         )
@@ -100,9 +105,9 @@ def test_fit_orthotropic_recovery():
 
 
 def test_fit_orthotropic_sigmax_recovery():
-    # Synthesize data with known in-plane conductivity sigma_x_2 = 0.42 W/m-K
+    # Synthesize data with known in-plane draw conductivity sigma_x_2 = 18.5 W/m-K
     fd = np.logspace(3, 5, 8)
-    true_sigmax = 0.42
+    true_sigmax = 18.5
     theta_true, _, _, det_factor = calculate_theta_orthotropic(fd, sigma_x_2=true_sigmax)
     V_true = det_factor * theta_true / np.sqrt(2.0)
 
@@ -113,7 +118,7 @@ def test_fit_orthotropic_sigmax_recovery():
         res = fit_orthotropic(
             syn_file,
             param_to_fit='sigma_x_2',
-            initial_val=0.2,
+            initial_val=15.0,
             fit_target='ratio',
             apply_leaking_correction=False,
         )

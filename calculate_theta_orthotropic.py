@@ -8,7 +8,7 @@ def calculate_theta_orthotropic(
     # Laser and optics parameters
     w_rms=8.3e-6,
     r_0=9.8e-6,
-    phi=np.pi / 2,
+    phi=0.0,  # 0.0 rad aligns beam offset along x-axis (direction of high thermal conductivity / polymer crystal alignment)
     A_0=0.3e-3,
     C_probe=1.0,
     lens_magnification=10.0,
@@ -22,7 +22,7 @@ def calculate_theta_orthotropic(
     capac_0=1192.0,
     dndT_0=-9e-7,
     flag_vacuum=0,
-    # Layer 1 (Metal coating)
+    # Layer 1 (Metal coating, e.g. Al)
     h_1=85e-9,
     sigma_1=165.0,
     capac_1=2.42e6,
@@ -34,24 +34,24 @@ def calculate_theta_orthotropic(
     flag_texture=1,
     # Interface thermal conductance (W/m^2-K); set for modeling, defaults to 100e6 from PBD_orthotropic.m
     G_12=100e6,
-    # Layer 2 (Bulk orthotropic material, semi-infinite)
-    sigma_x_2=0.2,
-    sigma_y_2=0.3,
-    sigma_z_2=0.4,
-    capac_2=1.72e6,
-    alpha_T_2_x=20e-6,
-    alpha_T_2_y=15e-6,
-    alpha_T_2_z=30e-6,
-    rho_2=980.0,
-    C11_2=210e9,
-    C22_2=230e9,
-    C33_2=200e9,
-    C12_2=100e9,
-    C13_2=50e9,
-    C23_2=70e9,
-    C44_2=50e9,
-    C55_2=40e9,
-    C66_2=80e9,
+    # Layer 2 (Highly oriented drawn polyethylene bulk material, semi-infinite)
+    sigma_x_2=15.0,  # high in-plane thermal conductivity along polymer crystal draw direction (W/m-K)
+    sigma_y_2=0.20,  # transverse in-plane thermal conductivity (W/m-K)
+    sigma_z_2=0.20,  # transverse through-thickness thermal conductivity (W/m-K)
+    capac_2=1.80e6,  # volumetric heat capacity (J/m^3-K)
+    alpha_T_2_x=-10e-6,  # axial CTE along polymer chains (negative due to librational modes, 1/K)
+    alpha_T_2_y=150e-6,  # transverse in-plane CTE (1/K)
+    alpha_T_2_z=150e-6,  # transverse through-thickness CTE (1/K)
+    rho_2=970.0,  # mass density of oriented polyethylene (kg/m^3)
+    C11_2=80e9,   # axial stiffness along chain draw direction (80 GPa)
+    C22_2=4.0e9,  # transverse in-plane stiffness (4.0 GPa)
+    C33_2=4.0e9,  # transverse through-thickness stiffness (4.0 GPa)
+    C12_2=2.5e9,
+    C13_2=2.5e9,
+    C23_2=2.0e9,
+    C44_2=1.0e9,  # transverse shear modulus (1.0 GPa)
+    C55_2=1.5e9,  # axial-transverse shear modulus (1.5 GPa)
+    C66_2=1.5e9,  # axial-transverse shear modulus (1.5 GPa)
     # Discretization
     n_p=63,
     n_psi=45,

@@ -7,21 +7,21 @@ from datacorrection_complex_leaking import datacorrection_complex_leaking
 from GetData_out_in_ratio_f_VSUM import GetData_out_in_ratio_f_VSUM
 
 
-# Default parameter values and bounds for common fitting candidates
+# Default parameter values and bounds for common fitting candidates (oriented polyethylene)
 DEFAULT_PARAM_CONFIG = {
-    'sigma_x_2': {'default': 0.2, 'bounds': (1e-4, 1000.0)},
-    'sigma_y_2': {'default': 0.3, 'bounds': (1e-4, 1000.0)},
-    'sigma_z_2': {'default': 0.4, 'bounds': (1e-4, 1000.0)},
-    'capac_2': {'default': 1.72e6, 'bounds': (1e4, 1e7)},
-    'alpha_T_2_x': {'default': 20e-6, 'bounds': (1e-8, 1e-3)},
-    'alpha_T_2_y': {'default': 15e-6, 'bounds': (1e-8, 1e-3)},
-    'alpha_T_2_z': {'default': 30e-6, 'bounds': (1e-8, 1e-3)},
-    'C11_2': {'default': 210e9, 'bounds': (1e9, 1000e9)},
-    'C22_2': {'default': 230e9, 'bounds': (1e9, 1000e9)},
-    'C33_2': {'default': 200e9, 'bounds': (1e9, 1000e9)},
-    'C44_2': {'default': 50e9, 'bounds': (1e8, 500e9)},
-    'C55_2': {'default': 40e9, 'bounds': (1e8, 500e9)},
-    'C66_2': {'default': 80e9, 'bounds': (1e8, 500e9)},
+    'sigma_x_2': {'default': 15.0, 'bounds': (0.5, 200.0)},
+    'sigma_y_2': {'default': 0.20, 'bounds': (0.01, 10.0)},
+    'sigma_z_2': {'default': 0.20, 'bounds': (0.01, 10.0)},
+    'capac_2': {'default': 1.80e6, 'bounds': (5e5, 5e6)},
+    'alpha_T_2_x': {'default': -10e-6, 'bounds': (-50e-6, 50e-6)},
+    'alpha_T_2_y': {'default': 150e-6, 'bounds': (10e-6, 500e-6)},
+    'alpha_T_2_z': {'default': 150e-6, 'bounds': (10e-6, 500e-6)},
+    'C11_2': {'default': 80e9, 'bounds': (10e9, 300e9)},
+    'C22_2': {'default': 4.0e9, 'bounds': (0.5e9, 20e9)},
+    'C33_2': {'default': 4.0e9, 'bounds': (0.5e9, 20e9)},
+    'C44_2': {'default': 1.0e9, 'bounds': (0.1e9, 10e9)},
+    'C55_2': {'default': 1.5e9, 'bounds': (0.1e9, 10e9)},
+    'C66_2': {'default': 1.5e9, 'bounds': (0.1e9, 10e9)},
     'sigma_1': {'default': 165.0, 'bounds': (1.0, 500.0)},
     'h_1': {'default': 85e-9, 'bounds': (10e-9, 500e-9)},
 }
