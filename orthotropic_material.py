@@ -5,21 +5,22 @@ import numpy as np
 
 from calculate_theta_orthotropic import calculate_theta_orthotropic
 from datacorrection_complex_leaking import datacorrection_complex_leaking
-from fit_orthotropic import fit_orthotropic
+from fit_orthotropic import fit_orthotropic, DEFAULT_DATA_FILENAME, DEFAULT_PARAM_CONFIG
 from GetData_out_in_ratio_f_VSUM import GetData_out_in_ratio_f_VSUM
 
 
 def run_simulation(
-    FileNames_data='a1',
-    fit_parameter=False,
+    FileNames_data=DEFAULT_DATA_FILENAME,
+    fit_parameter=True,
     param_to_fit='sigma_x_2',
     initial_val=None,
     param_bounds=None,
-    fit_freq_range=(3e4, 2e5),
-    fit_target='ratio',
-    G_12=100e6,
+    fit_freq_range=(0.1e3, 10e3),
+    fit_target='voltage',
+    G_12=None,
+    max_fit_points=None,
     plot_results=True,
-    sim_freq_range=(1e2, 1e6),
+    sim_freq_range=(30, 30e3),
     sim_num_freq=40,
     apply_leaking_correction=True,
     **model_kwargs,
@@ -136,6 +137,7 @@ def run_simulation(
             fit_freq_range=fit_freq_range,
             fit_target=fit_target,
             apply_leaking_correction=apply_leaking_correction,
+            max_fit_points=max_fit_points,
             **active_kwargs,
         )
 
@@ -149,7 +151,9 @@ def run_simulation(
 
     # 3. Model forward simulation across dense frequency grid
     f_sim = np.logspace(np.log10(sim_freq_range[0]), np.log10(sim_freq_range[1]), sim_num_freq)
-    theta, theta_def, theta_air, det_factor = calculate_theta_orthotropic(f_sim, **active_kwargs)
+    calc_sig = inspect.signature(calculate_theta_orthotropic)
+    forward_kwargs = {k: v for k, v in active_kwargs.items() if k in calc_sig.parameters}
+    theta, theta_def, theta_air, det_factor = calculate_theta_orthotropic(f_sim, **forward_kwargs)
 
     if V_SUM is None:
         V_SUM = 1.0
@@ -255,58 +259,149 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(
         description='D-TOPS Semi-Infinite Orthotropic Material Simulation & Parameter Fitting'
     )
-    parser.add_argument('--data', type=str, default='a1', help='Data file name (default: a1)')
-    parser.add_argument(
+
+    # 1. Fitting parameters
+    fit_group = parser.add_argument_group('Fitting parameters')
+    fit_group.add_argument(
+        '--data',
+        type=str,
+        default=None,
+        help=f'Data file name (default in run_simulation: {DEFAULT_DATA_FILENAME})',
+    )
+    fit_group.add_argument(
         '--fit',
         type=str2bool,
         nargs='?',
         const=True,
-        default=False,
+        default=None,
         help='Fit unknown parameter (e.g. --fit True or --fit False)',
     )
-    parser.add_argument(
+    fit_group.add_argument(
         '--param',
         type=str,
-        default='sigma_x_2',
+        default=None,
         help='Parameter to fit (default: sigma_x_2; e.g. sigma_y_2, sigma_z_2, capac_2)',
     )
-    parser.add_argument('--init', type=float, default=None, help='Initial value for fitted parameter')
-    parser.add_argument('--fmin', type=float, default=3e4, help='Minimum frequency for fitting (Hz)')
-    parser.add_argument('--fmax', type=float, default=2e5, help='Maximum frequency for fitting (Hz)')
-    parser.add_argument(
+    fit_group.add_argument('--init', type=float, default=None, help='Initial value for fitted parameter')
+    fit_group.add_argument(
+        '--bounds',
+        type=float,
+        nargs=2,
+        default=None,
+        metavar=('LOWER', 'UPPER'),
+        help='Search bounds for fitted parameter (e.g. --bounds 0.01 10.0)',
+    )
+    fit_group.add_argument('--fmin', type=float, default=None, help='Minimum frequency for fitting (Hz)')
+    fit_group.add_argument('--fmax', type=float, default=None, help='Maximum frequency for fitting (Hz)')
+    fit_group.add_argument(
         '--target',
         type=str,
-        default='ratio',
+        default=None,
         choices=['ratio', 'voltage'],
-        help='Fitting objective target (ratio or voltage, default: ratio)',
+        help='Fitting objective target (ratio or voltage)',
     )
-    parser.add_argument('--sigma_x_2', type=float, default=None, help='In-plane thermal conductivity along polymer draw direction x (W/m-K; default: 15.0)')
-    parser.add_argument('--sigma_y_2', type=float, default=None, help='Transverse in-plane thermal conductivity along y (W/m-K; default: 0.20)')
-    parser.add_argument('--sigma_z_2', type=float, default=None, help='Transverse cross-plane thermal conductivity along z (W/m-K; default: 0.20)')
-    parser.add_argument('--G_12', type=float, default=None, help='Thermal boundary conductance for modeling (W/m^2-K; default: 100e6)')
-    parser.add_argument('--phi', type=float, default=None, help='Beam offset angle relative to x-axis (rad; default: 0.0 aligned with high-k draw axis)')
+    fit_group.add_argument(
+        '--leaking',
+        type=str2bool,
+        default=None,
+        help='Apply instrumental leaking correction (--leaking True / --leaking False)',
+    )
+    fit_group.add_argument(
+        '--max_fit_points',
+        type=int,
+        default=None,
+        help='Subsample frequency iterations for fast convergence (e.g. 12)',
+    )
+
+    # 2. Material properties
+    mat_group = parser.add_argument_group('Material properties')
+    mat_group.add_argument('--sigma_x_2', type=float, default=None, help='In-plane thermal conductivity along x / draw direction (W/m-K)')
+    mat_group.add_argument('--sigma_y_2', type=float, default=None, help='Transverse in-plane thermal conductivity along y (W/m-K)')
+    mat_group.add_argument('--sigma_z_2', type=float, default=None, help='Transverse cross-plane thermal conductivity along z (W/m-K)')
+    mat_group.add_argument('--capac_2', type=float, default=None, help='Volumetric heat capacity of bulk material (J/m^3-K)')
+    mat_group.add_argument('--rho_2', type=float, default=None, help='Mass density of bulk material (kg/m^3)')
+    mat_group.add_argument('--alpha_T_2_x', type=float, default=None, help='Linear CTE along x (1/K)')
+    mat_group.add_argument('--alpha_T_2_y', type=float, default=None, help='Linear CTE along y (1/K)')
+    mat_group.add_argument('--alpha_T_2_z', type=float, default=None, help='Linear CTE along z (1/K)')
+    mat_group.add_argument('--C11_2', type=float, default=None, help='Elastic stiffness constant C11_2 (Pa)')
+    mat_group.add_argument('--C22_2', type=float, default=None, help='Elastic stiffness constant C22_2 (Pa)')
+    mat_group.add_argument('--C33_2', type=float, default=None, help='Elastic stiffness constant C33_2 (Pa)')
+    mat_group.add_argument('--C12_2', type=float, default=None, help='Elastic stiffness constant C12_2 (Pa)')
+    mat_group.add_argument('--C13_2', type=float, default=None, help='Elastic stiffness constant C13_2 (Pa)')
+    mat_group.add_argument('--C23_2', type=float, default=None, help='Elastic stiffness constant C23_2 (Pa)')
+    mat_group.add_argument('--C44_2', type=float, default=None, help='Elastic stiffness constant C44_2 (Pa)')
+    mat_group.add_argument('--C55_2', type=float, default=None, help='Elastic stiffness constant C55_2 (Pa)')
+    mat_group.add_argument('--C66_2', type=float, default=None, help='Elastic stiffness constant C66_2 (Pa)')
+    mat_group.add_argument('--G_12', type=float, default=None, help='Thermal boundary conductance at coating/bulk interface (W/m^2-K)')
+    mat_group.add_argument('--h_1', type=float, default=None, help='Metal coating thickness (m)')
+    mat_group.add_argument('--sigma_1', type=float, default=None, help='Metal coating thermal conductivity (W/m-K)')
+    mat_group.add_argument('--capac_1', type=float, default=None, help='Metal coating volumetric heat capacity (J/m^3-K)')
+    mat_group.add_argument('--alpha_T_1', type=float, default=None, help='Metal coating linear CTE (1/K)')
+    mat_group.add_argument('--rho_1', type=float, default=None, help='Metal coating mass density (kg/m^3)')
+
+    # 3. Experimental parameters
+    exp_group = parser.add_argument_group('Experimental parameters')
+    exp_group.add_argument('--w_rms', type=float, default=None, help='RMS laser beam 1/e^2 radius (m)')
+    exp_group.add_argument('--r_0', type=float, default=None, help='Pump-probe beam offset (m)')
+    exp_group.add_argument('--phi', type=float, default=None, help='Beam offset angle relative to x-axis (rad)')
+    exp_group.add_argument('--A_0', type=float, default=None, help='Absorbed pump laser power amplitude (W)')
+    exp_group.add_argument('--incident_pump', type=float, default=None, help='Incident pump power (W)')
+    exp_group.add_argument('--sample_absorbance', type=float, default=None, help='Sample optical absorbance')
+    exp_group.add_argument('--lens_magnification', type=float, default=None, help='Objective lens magnification')
+    exp_group.add_argument('--lens_transmittance', type=float, default=None, help='Objective lens transmittance')
+    exp_group.add_argument('--w_1_d', type=float, default=None, help='Probe beam radius at detector (m)')
+    exp_group.add_argument('--det_factor', type=float, default=None, help='Detection conversion factor')
+
+    # 4. Simulation curve options
+    sim_group = parser.add_argument_group('Simulation options')
+    sim_group.add_argument('--sim_fmin', type=float, default=None, help='Simulation frequency curve min (Hz)')
+    sim_group.add_argument('--sim_fmax', type=float, default=None, help='Simulation frequency curve max (Hz)')
+    sim_group.add_argument('--sim_num_freq', type=int, default=None, help='Number of simulation frequency points')
+    sim_group.add_argument('--plot', type=str2bool, default=None, help='Plot results (--plot True / --plot False)')
 
     args = parser.parse_args()
 
-    run_kwargs = {
-        'FileNames_data': args.data,
-        'fit_parameter': args.fit,
-        'param_to_fit': args.param,
-        'initial_val': args.init,
-        'fit_freq_range': (args.fmin, args.fmax),
-        'fit_target': args.target,
-    }
+    # Build run_kwargs with only the options explicitly supplied on the command line
+    run_kwargs = {}
+    if args.data is not None:
+        run_kwargs['FileNames_data'] = args.data
+    if args.fit is not None:
+        run_kwargs['fit_parameter'] = args.fit
+    if args.param is not None:
+        run_kwargs['param_to_fit'] = args.param
+    if args.init is not None:
+        run_kwargs['initial_val'] = args.init
+    if args.bounds is not None:
+        run_kwargs['param_bounds'] = tuple(args.bounds)
+    if args.fmin is not None or args.fmax is not None:
+        run_kwargs['fit_freq_range'] = (args.fmin, args.fmax)
+    if args.target is not None:
+        run_kwargs['fit_target'] = args.target
+    if args.leaking is not None:
+        run_kwargs['apply_leaking_correction'] = args.leaking
+    if args.plot is not None:
+        run_kwargs['plot_results'] = args.plot
+    if args.sim_fmin is not None or args.sim_fmax is not None:
+        s_min = args.sim_fmin if args.sim_fmin is not None else 30.0
+        s_max = args.sim_fmax if args.sim_fmax is not None else 30e3
+        run_kwargs['sim_freq_range'] = (s_min, s_max)
+    if args.sim_num_freq is not None:
+        run_kwargs['sim_num_freq'] = args.sim_num_freq
 
-    if args.sigma_x_2 is not None:
-        run_kwargs['sigma_x_2'] = args.sigma_x_2
-    if args.sigma_y_2 is not None:
-        run_kwargs['sigma_y_2'] = args.sigma_y_2
-    if args.sigma_z_2 is not None:
-        run_kwargs['sigma_z_2'] = args.sigma_z_2
-    if args.G_12 is not None:
-        run_kwargs['G_12'] = args.G_12
-    if args.phi is not None:
-        run_kwargs['phi'] = args.phi
+    # Direct model and experiment parameter overrides forwarded via **model_kwargs
+    model_param_names = [
+        'sigma_x_2', 'sigma_y_2', 'sigma_z_2', 'capac_2', 'rho_2',
+        'alpha_T_2_x', 'alpha_T_2_y', 'alpha_T_2_z',
+        'C11_2', 'C22_2', 'C33_2', 'C12_2', 'C13_2', 'C23_2', 'C44_2', 'C55_2', 'C66_2',
+        'G_12', 'h_1', 'sigma_1', 'capac_1', 'alpha_T_1', 'rho_1',
+        'w_rms', 'r_0', 'phi', 'A_0', 'incident_pump', 'sample_absorbance',
+        'lens_magnification', 'lens_transmittance', 'w_1_d', 'det_factor',
+        'max_fit_points',
+    ]
+    for key in model_param_names:
+        val = getattr(args, key, None)
+        if val is not None:
+            run_kwargs[key] = val
 
     results = run_simulation(**run_kwargs)
     plt.show()

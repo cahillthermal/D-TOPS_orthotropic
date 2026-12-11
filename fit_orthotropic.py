@@ -7,6 +7,9 @@ from datacorrection_complex_leaking import datacorrection_complex_leaking
 from GetData_out_in_ratio_f_VSUM import GetData_out_in_ratio_f_VSUM
 
 
+DEFAULT_DATA_FILENAME = '5_PE_N1_0p6GPa_radius_vertical_30k-30Hz_0p25pump_0p25probe_44mV_5X.txt'
+
+
 # Default parameter values and bounds for common fitting candidates (oriented polyethylene)
 DEFAULT_PARAM_CONFIG = {
     'sigma_x_2': {'default': 15.0, 'bounds': (0.5, 200.0)},
@@ -28,7 +31,7 @@ DEFAULT_PARAM_CONFIG = {
 
 
 def fit_orthotropic(
-    FileNames_data='a1',
+    FileNames_data=DEFAULT_DATA_FILENAME,
     param_to_fit='sigma_x_2',
     initial_val=None,
     bounds=None,
@@ -84,13 +87,29 @@ def fit_orthotropic(
           - 'exp_in_fit': experimental corrected in-phase voltage
           - 'exp_out_fit': experimental corrected out-of-phase voltage
     """
-    # 1. Read experimental data
+    # 1. Parameter validation
+    if param_to_fit == 'G_12':
+        raise ValueError(
+            "G_12 (interface thermal conductance) cannot be used as a fitting parameter in D-TOPS analysis "
+            "(frequencies < 5 MHz lack sensitivity to G_12). Set G_12 as a fixed modeling parameter via G_12=<value> instead."
+        )
+
+    sig = inspect.signature(calculate_theta_orthotropic)
+    if param_to_fit not in sig.parameters:
+        raise ValueError(
+            f"Unknown parameter '{param_to_fit}'. Must be a valid argument of calculate_theta_orthotropic."
+        )
+
+    # 2. Read experimental data
+    if FileNames_data is None or not str(FileNames_data).strip():
+        FileNames_data = DEFAULT_DATA_FILENAME
+
     V_out_data, V_in_data, V_ratio_data, V_SUM_data, fd = (
         GetData_out_in_ratio_f_VSUM(FileNames_data)
     )
     V_SUM = float(np.mean(V_SUM_data) * 4.0)
 
-    # 2. Leaking instrumental correction
+    # 3. Leaking instrumental correction
     if apply_leaking_correction:
         Amplitude_corrected_3 = -6.08e-09
         Amplitude_corrected_2 = 1.18e-06
@@ -116,7 +135,7 @@ def fit_orthotropic(
         Vcorrected_out = np.asarray(V_out_data, dtype=float)
         Vcorrected_ratio = -Vcorrected_in / Vcorrected_out
 
-    # 3. Frequency mask
+    # 4. Frequency mask
     fd = np.asarray(fd, dtype=float)
     mask = np.ones(len(fd), dtype=bool)
 
@@ -138,18 +157,7 @@ def fit_orthotropic(
     if len(fd_fit) == 0:
         raise ValueError(f"No experimental frequency points found in range {fit_freq_range}")
 
-    # 4. Resolve parameter initial guess and bounds
-    if param_to_fit == 'G_12':
-        raise ValueError(
-            "G_12 (interface thermal conductance) cannot be used as a fitting parameter in D-TOPS analysis "
-            "(frequencies < 5 MHz lack sensitivity to G_12). Set G_12 as a fixed modeling parameter via G_12=<value> instead."
-        )
-
-    sig = inspect.signature(calculate_theta_orthotropic)
-    if param_to_fit not in sig.parameters:
-        raise ValueError(
-            f"Unknown parameter '{param_to_fit}'. Must be a valid argument of calculate_theta_orthotropic."
-        )
+    # 5. Resolve parameter initial guess and bounds
 
     config = DEFAULT_PARAM_CONFIG.get(param_to_fit, {})
     if initial_val is None:
@@ -188,7 +196,7 @@ def fit_orthotropic(
         ratio_exp_opt = ratio_exp_fit
 
     # 6. Residual function
-    call_kwargs = dict(model_kwargs)
+    call_kwargs = {k: v for k, v in model_kwargs.items() if k in sig.parameters}
 
     def residuals(param_arr):
         val = float(param_arr[0])

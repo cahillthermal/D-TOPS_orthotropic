@@ -22,70 +22,161 @@ The model solves the coupled thermal transfer matrix problem in 2D reciprocal sp
 
 ---
 
-## 2. Code Structure
+## 2. Parameter Priority & Cascading Hierarchy
 
-- **`calculate_theta_orthotropic.py`**: High-performance forward model calculating complex beam deflection angle $\theta$, surface deformation $\theta_{def}$, and detection factor `det_factor`. Accepts user-specified $G_{12}$ for modeling (default: 100e6 W/m^2-K).
-- **`fit_orthotropic.py`**: Parameter optimization module using non-linear least squares (`scipy.optimize.least_squares`) to fit any selected unknown material parameter (e.g. `sigma_x_2`, `sigma_y_2`, `sigma_z_2`, `capac_2`, `alpha_T_2_z`, etc.) to experimental lock-in data. Disallows $G_{12}$ as a fit target since D-TOPS frequencies (< 5 MHz) lack sensitivity to interfacial conductance.
-- **`orthotropic_material.py`**: Top-level simulation and analysis driver with CLI interface (`--data`, `--fit`, `--param`, `--G_12`, etc.) and visualization plots.
-- **`simpson_inte.py`**: Simpson's rule numerical integration matching MATLAB's `simpson_inte`.
-- **`GetData_out_in_ratio_f_VSUM.py`**: Data loader for 4-column experimental data files `[Vin, Vout, f, V_SUM]`.
-- **`datacorrection_complex_leaking.py`**: Instrumental complex leaking calibration correction.
-- **`test_orthotropic.py`**: Verification suite validating numerical accuracy against `PBD_orthotropic.m` and parameter fitting recovery.
+The code follows a clean cascading architecture where **higher-level changes override everything at lower levels** without requiring multiple edits across files:
+
+```
+[1. Command-Line Flags (CLI)]   (highest priority; only overrides if flag passed)
+             │
+             ▼
+[2. orthotropic_material.py]   (run_simulation defaults; edit here for script execution)
+             │
+             ▼
+[3. fit_orthotropic.py]        (DEFAULT_PARAM_CONFIG: initial guesses & bounds)
+             │
+             ▼
+[4. calculate_theta_orthotropic.py] (physical model ground truth defaults)
+```
+
+- **Running without CLI parameters:** You can execute `python orthotropic_material.py` directly (or press Run in your IDE). In this situation, the defaults defined inside `run_simulation()` in `orthotropic_material.py` are used. When parameter values (like `initial_val` or `param_bounds`) are left as `None`, they automatically resolve to the standard physical values in `fit_orthotropic.py` and `calculate_theta_orthotropic.py`.
+- **Running with CLI parameters:** Any flag provided on the command line (e.g. `--param sigma_z_2 --data myfile.txt`) takes top precedence and overrides the defaults in `orthotropic_material.py`.
 
 ---
 
-## 3. Usage Examples
+## 3. Parameter Categories & How to Configure Them
 
-### Forward Simulation
-```bash
-python orthotropic_material.py --data a1 --fit False
-```
+Parameters are organized into three primary categories. They can be set either **directly in Python** inside `run_simulation(...)` in `orthotropic_material.py` (for script execution) or **via command-line arguments**.
 
-### Parameter Fitting
-To fit an unknown parameter (for example, in-plane conductivity `sigma_x_2`) with a user-specified $G_{12}$:
-```bash
-python orthotropic_material.py --data a1 --fit True --param sigma_x_2 --G_12 80e6 --fmin 3e4 --fmax 2e5
-```
+### Category 1: Parameters Associated with Fitting
 
-To fit cross-plane thermal conductivity `sigma_z_2`:
-```bash
-python orthotropic_material.py --data a1 --fit True --param sigma_z_2 --init 0.4 --target ratio
-```
+These control data loading, optimization objective, and parameter bounds:
 
-To fit volumetric heat capacity `capac_2`:
-```bash
-python orthotropic_material.py --data a1 --fit True --param capac_2 --init 1.5e6
-```
+| Parameter Name | CLI Argument | Python Argument | Default Value | Description |
+|---|---|---|---|---|
+| Data File Name | `--data <str>` | `FileNames_data` | `5_PE_N1_...txt` | Name or path of 4-column experimental data file `[Vin, Vout, f, V_SUM]` |
+| Fit Switch | `--fit [True/False]` | `fit_parameter` | `True` | Whether to perform parameter optimization (`True`) or forward simulation only (`False`) |
+| Parameter to Fit | `--param <str>` | `param_to_fit` | `'sigma_x_2'` | Parameter name to optimize (e.g. `sigma_x_2`, `sigma_y_2`, `sigma_z_2`, `capac_2`, `alpha_T_2_z`) |
+| Initial Guess | `--init <float>` | `initial_val` | `None` (auto) | Initial guess for optimizer; if `None`, pulls from `DEFAULT_PARAM_CONFIG` |
+| Search Bounds | `--bounds <min> <max>` | `param_bounds` | `None` (auto) | `(lower, upper)` search bounds; if `None`, pulls from `DEFAULT_PARAM_CONFIG` |
+| Frequency Range | `--fmin <Hz> --fmax <Hz>` | `fit_freq_range` | `(100.0, 10000.0)` | `(f_min, f_max)` frequency window for fitting; set to `None` to fit all data |
+| Fit Signal Target | `--target <ratio/voltage>` | `fit_target` | `'voltage'` | `'voltage'` (fits in-phase and out-of-phase $V_{in}, V_{out}$) or `'ratio'` (fits lock-in ratio $-V_{in}/V_{out}$) |
+| Leaking Correction | `--leaking [True/False]` | `apply_leaking_correction`| `True` | Applies complex instrumental leaking calibration to raw data |
+| Fast Subsampling | `--max_fit_points <int>` | `max_fit_points` | `None` | Subsamples frequency iterations (e.g. 10–12 points) for fast convergence |
 
-### Python API Usage
+### Category 2: Parameters Associated with Material Properties
+
+These control the thermal, mechanical, and geometric properties of each layer:
+
+| Parameter Name | CLI Argument | Python Argument | Default Value | Description |
+|---|---|---|---|---|
+| **Bulk Material (Layer 2)** | | | | |
+| In-plane $k_x$ (draw) | `--sigma_x_2 <float>` | `sigma_x_2` | `15.0` W/m-K | High thermal conductivity along polymer draw / crystal alignment axis $x$ |
+| In-plane $k_y$ (transverse) | `--sigma_y_2 <float>` | `sigma_y_2` | `0.20` W/m-K | Low transverse in-plane thermal conductivity along $y$ |
+| Cross-plane $k_z$ (thickness) | `--sigma_z_2 <float>` | `sigma_z_2` | `0.20` W/m-K | Transverse through-thickness thermal conductivity along $z$ |
+| Heat Capacity | `--capac_2 <float>` | `capac_2` | `1.80e6` J/m$^3$-K | Bulk volumetric heat capacity |
+| Mass Density | `--rho_2 <float>` | `rho_2` | `970.0` kg/m$^3$ | Bulk mass density |
+| Axial CTE | `--alpha_T_2_x <float>` | `alpha_T_2_x` | `-10e-6` K$^{-1}$ | Linear thermal expansion coefficient along $x$ (negative for oriented PE) |
+| Transverse CTE ($y, z$) | `--alpha_T_2_y`, `--alpha_T_2_z` | `alpha_T_2_y`, `alpha_T_2_z` | `150e-6` K$^{-1}$ | Inter-chain van der Waals thermal expansion coefficients |
+| Elastic Constants | `--C11_2`, `--C22_2`, etc. | `C11_2`, `C22_2`, ... | See model | 9 elastic stiffness constants: $C_{11}=80$, $C_{22}=C_{33}=4.0$, $C_{44}=1.0$, $C_{55}=C_{66}=1.5$ GPa |
+| **Interface (1/2)** | | | | |
+| Boundary Conductance | `--G_12 <float>` | `G_12` | `100e6` W/m$^2$-K | Interfacial conductance between metal coating and bulk substrate |
+| **Metal Coating (Layer 1)** | | | | |
+| Coating Thickness | `--h_1 <float>` | `h_1` | `85e-9` m | Metal transducer layer thickness |
+| Thermal Conductivity | `--sigma_1 <float>` | `sigma_1` | `165.0` W/m-K | Metal coating thermal conductivity (e.g. Al) |
+| Heat Capacity | `--capac_1 <float>` | `capac_1` | `2.42e6` J/m$^3$-K | Metal coating volumetric heat capacity |
+| Coating CTE | `--alpha_T_1 <float>` | `alpha_T_1` | `23.1e-6` K$^{-1}$ | Metal coating linear thermal expansion coefficient |
+| Coating Density | `--rho_1 <float>` | `rho_1` | `2.70e3` kg/m$^3$ | Metal coating mass density |
+
+### Category 3: Parameters Associated with the Experiment
+
+These define optics, beam offset, and laser power:
+
+| Parameter Name | CLI Argument | Python Argument | Default Value | Description |
+|---|---|---|---|---|
+| Beam Spot Size | `--w_rms <float>` | `w_rms` | `8.3e-6` m | RMS $1/e^2$ laser beam radius of pump and probe spots |
+| Beam Offset | `--r_0 <float>` | `r_0` | `9.8e-6` m | Pump-probe beam separation distance |
+| Offset Orientation | `--phi <float>` | `phi` | `0.0` rad | Beam offset angle relative to $x$-axis ($0.0$ aligned along $x$, $\pi/2$ along $y$) |
+| Absorbed Pump Power | `--A_0 <float>` | `A_0` | `0.3e-3` W | Amplitude of AC component of absorbed pump laser power |
+| Incident Pump Power | `--incident_pump <float>`| `incident_pump` | `None` | Incident pump laser power (used if $A_0$ is computed from absorbance) |
+| Sample Absorbance | `--sample_absorbance <float>` | `sample_absorbance` | `None` | Optical absorbance fraction at pump wavelength |
+| Lens Magnification | `--lens_magnification <float>` | `lens_magnification` | `10.0` | Objective lens magnification (e.g. 5x, 10x, 20x) |
+| Lens Transmittance | `--lens_transmittance <float>` | `lens_transmittance` | `0.87` | Optical transmittance fraction of objective lens |
+| Detector Beam Radius | `--w_1_d <float>` | `w_1_d` | `0.90e-3` m | Probe beam radius at position-sensitive detector |
+| Detection Factor | `--det_factor <float>` | `det_factor` | `None` (auto) | Geometric deflection-to-voltage conversion factor |
+
+---
+
+## 4. Usage Examples
+
+### Option A: Direct Script Execution (No CLI Parameters)
+Open `orthotropic_material.py` and modify the default arguments at the top:
+
 ```python
-from calculate_theta_orthotropic import calculate_theta_orthotropic
-from fit_orthotropic import fit_orthotropic
+# orthotropic_material.py
+def run_simulation(
+    FileNames_data='5_PE_N1_0p6GPa_radius_vertical_30k-30Hz_0p25pump_0p25probe_44mV_5X.txt',
+    fit_parameter=True,
+    param_to_fit='sigma_x_2',      # Choose parameter to fit
+    initial_val=None,              # None automatically loads default
+    param_bounds=None,             # None automatically loads bounds
+    fit_freq_range=(100, 10000),   # Fitting frequency range (Hz)
+    fit_target='voltage',          # 'voltage' or 'ratio'
+    G_12=80e6,                     # Fixed modeling interface conductance
+    w_rms=8.3e-6,                  # Experiment beam radius
+    r_0=9.8e-6,                    # Experiment beam offset
+    phi=0.0,                       # Beam offset orientation
+    ...
+):
+```
+Then execute:
+```bash
+python orthotropic_material.py
+```
+All specified higher-level parameters will override lower-level defaults across all modules.
 
-# 1. High-speed forward model evaluation with custom G_12
-f = [1e4, 5e4, 1e5]
-theta, _, _, det_factor = calculate_theta_orthotropic(
-    f, sigma_x_2=0.25, sigma_y_2=0.35, sigma_z_2=0.45, G_12=80e6, quasi_static=True
-)
-ratio = -theta.real / theta.imag
+### Option B: Command-Line Interface (CLI Overrides)
 
-# 2. Fast fit of one unknown parameter with fixed modeling G_12
-res = fit_orthotropic(
-    FileNames_data='a1',
+1. **Forward Simulation (no fitting):**
+   ```bash
+   python orthotropic_material.py --fit False
+   ```
+
+2. **Fit in-plane conductivity $\sigma_{x,2}$ with custom fixed $G_{12}$:**
+   ```bash
+   python orthotropic_material.py --param sigma_x_2 --G_12 80e6 --fmin 100 --fmax 10000
+   ```
+
+3. **Fit cross-plane conductivity $\sigma_{z,2}$ to lock-in ratio:**
+   ```bash
+   python orthotropic_material.py --param sigma_z_2 --init 0.35 --target ratio
+   ```
+
+4. **Fit with experimental optics overrides (e.g. 5X objective, custom beam offset):**
+   ```bash
+   python orthotropic_material.py --param sigma_x_2 --w_rms 12.5e-6 --r_0 15.0e-6 --lens_magnification 5.0
+   ```
+
+### Option C: Python Module API
+```python
+from orthotropic_material import run_simulation
+
+# Execute simulation & fitting programmatically
+res = run_simulation(
+    FileNames_data='5_PE_N1_0p6GPa_radius_vertical_30k-30Hz_0p25pump_0p25probe_44mV_5X.txt',
     param_to_fit='sigma_x_2',
-    initial_val=0.2,
-    fit_freq_range=(3e4, 2e5),
-    fit_target='ratio',
-    G_12=80e6,          # Set fixed G_12 for the model
-    max_fit_points=12,  # Subsamples frequency iterations for fast convergence
+    fit_target='voltage',
+    G_12=90e6,
+    plot_results=False,
 )
-print("Fitted sigma_x_2:", res['fitted_value'])
+print("Fitted value:", res['fit_info']['fitted_value'])
 ```
 
 ---
 
-## 4. Performance Optimizations
+## 5. Performance Optimizations
 
 1. **Quasi-Static Acoustic Formulation (`quasi_static=True`):** Since $\omega^2 / v^2 \ll p^2$ by 4 orders of magnitude at photothermal frequencies ($f \le 1\text{ MHz}$), the $63 \times 2$ elastodynamic eigenvalue problems and boundary condition matrices ($BCM$) are precomputed once outside the frequency loop rather than recalculated at every frequency, providing a 3x–40x speedup with $< 0.001\%$ numerical difference.
 2. **Precomputed Simpson 1D Weight Vectors:** Evaluates reciprocal space integrations via fast NumPy dot products (`np.dot(Zg, simp_w_psi)` and `np.dot(I_p2, simp_w_p)`), removing inner function call overhead.
 3. **Iterative Subsampling (`max_fit_points`):** Subsamples frequencies during non-linear optimization iterations to converge in 1–2 seconds, then evaluates all experimental frequency points for the final output.
+

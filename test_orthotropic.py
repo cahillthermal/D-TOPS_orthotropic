@@ -130,6 +130,28 @@ def test_fit_orthotropic_sigmax_recovery():
             os.remove(syn_file)
 
 
+def test_parameter_cascading_and_run_simulation():
+    from orthotropic_material import run_simulation
+    # Test that run_simulation executes with defaults (using max_fit_points for fast testing)
+    res = run_simulation(fit_parameter=True, plot_results=False, max_fit_points=6)
+    assert res is not None
+    assert 'fit_info' in res
+    assert res['fit_info']['param_to_fit'] == 'sigma_x_2'
+    assert res['fit_info']['initial_value'] == 15.0  # From DEFAULT_PARAM_CONFIG
+
+    # Test that higher level overrides propagate to active_parameters and simulation
+    res_override = run_simulation(
+        fit_parameter=False,
+        plot_results=False,
+        sigma_x_2=25.0,
+        G_12=80e6,
+        w_rms=12e-6,
+    )
+    assert res_override['active_parameters']['sigma_x_2'] == 25.0
+    assert res_override['active_parameters']['G_12'] == 80e6
+    assert res_override['active_parameters']['w_rms'] == 12e-6
+
+
 if __name__ == '__main__':
     print("Running test_simpson_inte_basic...")
     test_simpson_inte_basic()
@@ -143,4 +165,6 @@ if __name__ == '__main__':
     test_fit_orthotropic_recovery()
     print("Running test_fit_orthotropic_sigmax_recovery...")
     test_fit_orthotropic_sigmax_recovery()
+    print("Running test_parameter_cascading_and_run_simulation...")
+    test_parameter_cascading_and_run_simulation()
     print("All tests passed successfully!")
