@@ -16,7 +16,7 @@ def run_simulation(
     initial_val=None,
     param_bounds=None,
     fit_freq_range=(0.1e3, 10e3),
-    fit_target='voltage',
+    fit_target='ratio',
     G_12=None,
     max_fit_points=None,
     plot_results=True,
@@ -64,7 +64,15 @@ def run_simulation(
         and fitted parameter information.
     """
     fit_info = None
-    active_kwargs = dict(model_kwargs)
+    # Parameter cascading priority:
+    # 1. Base defaults from DEFAULT_PARAM_CONFIG in fit_orthotropic.py
+    # 2. Overridden by explicit keyword arguments in model_kwargs and G_12
+    active_kwargs = {
+        k: v['default']
+        for k, v in DEFAULT_PARAM_CONFIG.items()
+        if 'default' in v
+    }
+    active_kwargs.update({k: v for k, v in model_kwargs.items() if v is not None})
     if G_12 is not None:
         active_kwargs['G_12'] = G_12
 
@@ -142,6 +150,8 @@ def run_simulation(
         )
 
         fitted_val = fit_info['fitted_value']
+        if 'active_parameters' in fit_info:
+            active_kwargs.update(fit_info['active_parameters'])
         active_kwargs[param_to_fit] = fitted_val
 
         print(f"Initial Value       : {fit_info['initial_value']:.6e}")

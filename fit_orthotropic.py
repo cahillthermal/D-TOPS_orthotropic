@@ -12,11 +12,11 @@ DEFAULT_DATA_FILENAME = '5_PE_N1_0p6GPa_radius_vertical_30k-30Hz_0p25pump_0p25pr
 
 # Default parameter values and bounds for common fitting candidates (oriented polyethylene)
 DEFAULT_PARAM_CONFIG = {
-    'sigma_x_2': {'default': 15.0, 'bounds': (0.5, 200.0)},
-    'sigma_y_2': {'default': 0.20, 'bounds': (0.01, 10.0)},
-    'sigma_z_2': {'default': 0.20, 'bounds': (0.01, 10.0)},
+    'sigma_x_2': {'default': 2.0, 'bounds': (0.5, 200.0)},
+    'sigma_y_2': {'default': 0.40, 'bounds': (0.01, 10.0)},
+    'sigma_z_2': {'default': 0.40, 'bounds': (0.01, 10.0)},
     'capac_2': {'default': 1.80e6, 'bounds': (5e5, 5e6)},
-    'alpha_T_2_x': {'default': -10e-6, 'bounds': (-50e-6, 50e-6)},
+    'alpha_T_2_x': {'default': 30e-6, 'bounds': (-50e-6, 500e-6)},
     'alpha_T_2_y': {'default': 150e-6, 'bounds': (10e-6, 500e-6)},
     'alpha_T_2_z': {'default': 150e-6, 'bounds': (10e-6, 500e-6)},
     'C11_2': {'default': 80e9, 'bounds': (10e9, 300e9)},
@@ -25,8 +25,8 @@ DEFAULT_PARAM_CONFIG = {
     'C44_2': {'default': 1.0e9, 'bounds': (0.1e9, 10e9)},
     'C55_2': {'default': 1.5e9, 'bounds': (0.1e9, 10e9)},
     'C66_2': {'default': 1.5e9, 'bounds': (0.1e9, 10e9)},
-    'sigma_1': {'default': 165.0, 'bounds': (1.0, 500.0)},
-    'h_1': {'default': 85e-9, 'bounds': (10e-9, 500e-9)},
+    'sigma_1': {'default': 20.0, 'bounds': (1.0, 500.0)},
+    'h_1': {'default': 80e-9, 'bounds': (10e-9, 500e-9)},
 }
 
 
@@ -161,7 +161,7 @@ def fit_orthotropic(
 
     config = DEFAULT_PARAM_CONFIG.get(param_to_fit, {})
     if initial_val is None:
-        if param_to_fit in model_kwargs:
+        if param_to_fit in model_kwargs and model_kwargs[param_to_fit] is not None:
             initial_val = float(model_kwargs[param_to_fit])
         elif 'default' in config:
             initial_val = float(config['default'])
@@ -196,7 +196,13 @@ def fit_orthotropic(
         ratio_exp_opt = ratio_exp_fit
 
     # 6. Residual function
-    call_kwargs = {k: v for k, v in model_kwargs.items() if k in sig.parameters}
+    # Parameter priority: DEFAULT_PARAM_CONFIG defaults overridden by model_kwargs
+    call_kwargs = {
+        k: v['default']
+        for k, v in DEFAULT_PARAM_CONFIG.items()
+        if 'default' in v and k in sig.parameters
+    }
+    call_kwargs.update({k: v for k, v in model_kwargs.items() if k in sig.parameters and v is not None})
 
     def residuals(param_arr):
         val = float(param_arr[0])
@@ -254,4 +260,5 @@ def fit_orthotropic(
         'exp_out_fit': Vcorrected_out_fit,
         'fit_freq_range': fit_freq_range,
         'fit_target': fit_target,
+        'active_parameters': dict(call_kwargs),
     }

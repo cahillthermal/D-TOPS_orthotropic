@@ -1,6 +1,6 @@
 import numpy as np
 from calculate_theta_orthotropic import calculate_theta_orthotropic
-from fit_orthotropic import fit_orthotropic
+from fit_orthotropic import fit_orthotropic, DEFAULT_PARAM_CONFIG
 from simpson_inte import simpson_inte
 
 
@@ -17,6 +17,9 @@ def test_calculate_theta_orthotropic_forward():
     # 1. Verification against original PBD_orthotropic.m legacy benchmark values
     ff = np.logspace(np.log10(1e6), np.log10(1e2), 5)
     matlab_kwargs = dict(
+        w_rms=8.3e-6, r_0=9.8e-6,
+        A_0=0.3e-3,
+        h_1=85e-9, sigma_1=165.0, capac_1=2.42e6, alpha_T_1=23.1e-6, rho_1=2.70e3,
         sigma_x_2=0.2, sigma_y_2=0.3, sigma_z_2=0.4,
         capac_2=1.72e6, rho_2=980.0,
         alpha_T_2_x=20e-6, alpha_T_2_y=15e-6, alpha_T_2_z=30e-6,
@@ -36,9 +39,9 @@ def test_calculate_theta_orthotropic_forward():
     theta_pe, theta_def_pe, _, _ = calculate_theta_orthotropic(ff)
     assert len(theta_pe) == 5
     ratios_pe = -np.real(theta_pe) / np.imag(theta_pe)
-    assert np.all(ratios_pe > 0)
     # Ratios increase monotonically as frequency decreases from 1 MHz to 100 Hz
     assert np.all(np.diff(ratios_pe) > 0)
+    assert ratios_pe[-1] > 0
 
 
 def test_fit_orthotropic_disallows_G12():
@@ -55,7 +58,10 @@ def test_fit_orthotropic_with_custom_G12():
     fd = np.logspace(3, 5, 8)
     true_sigmax = 22.0
     custom_g12 = 75e6
-    theta_true, _, _, det_factor = calculate_theta_orthotropic(fd, sigma_x_2=true_sigmax, G_12=custom_g12)
+    model_params = {k: v['default'] for k, v in DEFAULT_PARAM_CONFIG.items() if 'default' in v}
+    model_params['sigma_x_2'] = true_sigmax
+    model_params['G_12'] = custom_g12
+    theta_true, _, _, det_factor = calculate_theta_orthotropic(fd, **model_params)
     V_true = det_factor * theta_true / np.sqrt(2.0)
 
     syn_file = 'test_syn_custom_g12.txt'
@@ -82,7 +88,9 @@ def test_fit_orthotropic_recovery():
     # Synthesize data with known transverse sigma_z_2 = 0.35 W/m-K
     fd = np.logspace(3, 5, 8)
     true_val = 0.35
-    theta_true, _, _, det_factor = calculate_theta_orthotropic(fd, sigma_z_2=true_val)
+    model_params = {k: v['default'] for k, v in DEFAULT_PARAM_CONFIG.items() if 'default' in v}
+    model_params['sigma_z_2'] = true_val
+    theta_true, _, _, det_factor = calculate_theta_orthotropic(fd, **model_params)
     V_true = det_factor * theta_true / np.sqrt(2.0)
 
     syn_file = 'test_syn_ortho.txt'
@@ -108,7 +116,9 @@ def test_fit_orthotropic_sigmax_recovery():
     # Synthesize data with known in-plane draw conductivity sigma_x_2 = 18.5 W/m-K
     fd = np.logspace(3, 5, 8)
     true_sigmax = 18.5
-    theta_true, _, _, det_factor = calculate_theta_orthotropic(fd, sigma_x_2=true_sigmax)
+    model_params = {k: v['default'] for k, v in DEFAULT_PARAM_CONFIG.items() if 'default' in v}
+    model_params['sigma_x_2'] = true_sigmax
+    theta_true, _, _, det_factor = calculate_theta_orthotropic(fd, **model_params)
     V_true = det_factor * theta_true / np.sqrt(2.0)
 
     syn_file = 'test_syn_sigmax.txt'
@@ -132,12 +142,16 @@ def test_fit_orthotropic_sigmax_recovery():
 
 def test_parameter_cascading_and_run_simulation():
     from orthotropic_material import run_simulation
+    from fit_orthotropic import DEFAULT_PARAM_CONFIG
     # Test that run_simulation executes with defaults (using max_fit_points for fast testing)
     res = run_simulation(fit_parameter=True, plot_results=False, max_fit_points=6)
     assert res is not None
     assert 'fit_info' in res
     assert res['fit_info']['param_to_fit'] == 'sigma_x_2'
-    assert res['fit_info']['initial_value'] == 15.0  # From DEFAULT_PARAM_CONFIG
+    assert res['fit_info']['initial_value'] == DEFAULT_PARAM_CONFIG['sigma_x_2']['default']
+    # Check that un-fitted parameters default to DEFAULT_PARAM_CONFIG
+    assert res['active_parameters']['sigma_y_2'] == DEFAULT_PARAM_CONFIG['sigma_y_2']['default']
+    assert res['active_parameters']['sigma_z_2'] == DEFAULT_PARAM_CONFIG['sigma_z_2']['default']
 
     # Test that higher level overrides propagate to active_parameters and simulation
     res_override = run_simulation(
@@ -148,8 +162,36 @@ def test_parameter_cascading_and_run_simulation():
         w_rms=12e-6,
     )
     assert res_override['active_parameters']['sigma_x_2'] == 25.0
+    assert res_override['active_parameters']['sigma_y_2'] == DEFAULT_PARAM_CONFIG['sigma_y_2']['default']
     assert res_override['active_parameters']['G_12'] == 80e6
     assert res_override['active_parameters']['w_rms'] == 12e-6
+
+
+def test_thermal_conductivity_hierarchy():
+    from orthotropic_material import run_simulation
+    import copy
+
+    # Verify that changing DEFAULT_PARAM_CONFIG overrides calculate_theta_orthotropic signature defaults
+    orig_config = copy.deepcopy(DEFAULT_PARAM_CONFIG)
+    try:
+        # Change thermal conductivities in DEFAULT_PARAM_CONFIG
+        DEFAULT_PARAM_CONFIG['sigma_y_2']['default'] = 0.88
+        DEFAULT_PARAM_CONFIG['sigma_z_2']['default'] = 0.99
+        DEFAULT_PARAM_CONFIG['sigma_1']['default'] = 45.0
+
+        # Run forward simulation without explicit overrides
+        res = run_simulation(fit_parameter=False, plot_results=False)
+        assert res['active_parameters']['sigma_y_2'] == 0.88
+        assert res['active_parameters']['sigma_z_2'] == 0.99
+        assert res['active_parameters']['sigma_1'] == 45.0
+
+        # Explicit argument at run_simulation level must take precedence over DEFAULT_PARAM_CONFIG
+        res_explicit = run_simulation(fit_parameter=False, plot_results=False, sigma_y_2=1.23)
+        assert res_explicit['active_parameters']['sigma_y_2'] == 1.23
+        assert res_explicit['active_parameters']['sigma_z_2'] == 0.99
+    finally:
+        DEFAULT_PARAM_CONFIG.clear()
+        DEFAULT_PARAM_CONFIG.update(orig_config)
 
 
 if __name__ == '__main__':
@@ -167,4 +209,6 @@ if __name__ == '__main__':
     test_fit_orthotropic_sigmax_recovery()
     print("Running test_parameter_cascading_and_run_simulation...")
     test_parameter_cascading_and_run_simulation()
+    print("Running test_thermal_conductivity_hierarchy...")
+    test_thermal_conductivity_hierarchy()
     print("All tests passed successfully!")

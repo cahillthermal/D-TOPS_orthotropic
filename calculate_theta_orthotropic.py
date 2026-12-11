@@ -6,15 +6,15 @@ from simpson_inte import simpson_inte
 def calculate_theta_orthotropic(
     f,
     # Laser and optics parameters
-    w_rms=8.3e-6,
-    r_0=9.8e-6,
+    w_rms=12.2e-6,   # TOPS 1.0  12.2
+    r_0=12.8e-6,
     phi=0.0,  # 0.0 rad aligns beam offset along x-axis (direction of high thermal conductivity / polymer crystal alignment)
-    A_0=0.3e-3,
-    C_probe=1.0,
-    lens_magnification=10.0,
+    A_0=None,
+    C_probe=-0.75,   # 0.75 for TOPS 1.0;  0.9 for TOPS 2.0
+    lens_magnification=5.0,
     lens_transmittance=0.87,
-    sample_absorbance=None,
-    incident_pump=None,
+    sample_absorbance=0.4,
+    incident_pump=0.25e-3,
     w_1_d=0.90e-3,
     det_factor=None,
     # Layer 0 (Air)
@@ -23,8 +23,8 @@ def calculate_theta_orthotropic(
     dndT_0=-9e-7,
     flag_vacuum=0,
     # Layer 1 (Metal coating, e.g. Al)
-    h_1=85e-9,
-    sigma_1=165.0,
+    h_1=80e-9,
+    sigma_1=20.0,  # thermal conductivity of NbV is 20 W/(m K); other parameters don't matter much
     capac_1=2.42e6,
     alpha_T_1=23.1e-6,
     rho_1=2.70e3,
@@ -39,7 +39,7 @@ def calculate_theta_orthotropic(
     sigma_y_2=0.20,  # transverse in-plane thermal conductivity (W/m-K)
     sigma_z_2=0.20,  # transverse through-thickness thermal conductivity (W/m-K)
     capac_2=1.80e6,  # volumetric heat capacity (J/m^3-K)
-    alpha_T_2_x=-10e-6,  # axial CTE along polymer chains (negative due to librational modes, 1/K)
+    alpha_T_2_x=30e-6,  # axial CTE along polymer chains (negative due to librational modes, 1/K)
     alpha_T_2_y=150e-6,  # transverse in-plane CTE (1/K)
     alpha_T_2_z=150e-6,  # transverse through-thickness CTE (1/K)
     rho_2=970.0,  # mass density of oriented polyethylene (kg/m^3)
