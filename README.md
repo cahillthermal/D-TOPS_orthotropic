@@ -56,9 +56,9 @@ These control data loading, optimization objective, and parameter bounds:
 |---|---|---|---|---|
 | Data File Name | `--data <str>` | `FileNames_data` | `5_PE_N1_...txt` | Name or path of 4-column experimental data file `[Vin, Vout, f, V_SUM]` |
 | Fit Switch | `--fit [True/False]` | `fit_parameter` | `True` | Whether to perform parameter optimization (`True`) or forward simulation only (`False`) |
-| Parameter to Fit | `--param <str>` | `param_to_fit` | `'sigma_x_2'` | Parameter name to optimize (e.g. `sigma_x_2`, `sigma_y_2`, `sigma_z_2`, `capac_2`, `alpha_T_2_z`) |
-| Initial Guess | `--init <float>` | `initial_val` | `None` (auto) | Initial guess for optimizer; if `None`, pulls from `DEFAULT_PARAM_CONFIG` |
-| Search Bounds | `--bounds <min> <max>` | `param_bounds` | `None` (auto) | `(lower, upper)` search bounds; if `None`, pulls from `DEFAULT_PARAM_CONFIG` |
+| Parameter(s) to Fit | `--param <name> [<name2>]` | `param_to_fit` | `'sigma_x_2'` | Single parameter (e.g. `'sigma_x_2'`) or up to two parameters as a tuple/list (e.g. `('sigma_y_2', 'alpha_T_2_z')` or `['sigma_y_2', 'alpha_T_2_z']`). Supported candidates: bulk thermal conductivities (`sigma_x_2`, `sigma_y_2`, `sigma_z_2`), heat capacity (`capac_2`), and CTEs (`alpha_T_2_x`, `alpha_T_2_y`, `alpha_T_2_z`) |
+| Initial Guess | `--init <val> [<val2>]` | `initial_val` | `None` (auto) | Initial guess for optimizer (scalar for 1 param, list/tuple for 2 params); if `None`, pulls from `DEFAULT_PARAM_CONFIG` |
+| Search Bounds | `--bounds <min> <max> [<min2> <max2>]` | `param_bounds` | `None` (auto) | `(lower, upper)` search bounds for 1 param or `((l1, u1), (l2, u2))` for 2 params; if `None`, pulls from `DEFAULT_PARAM_CONFIG` |
 | Frequency Range | `--fmin <Hz> --fmax <Hz>` | `fit_freq_range` | `(100.0, 10000.0)` | `(f_min, f_max)` frequency window for fitting; set to `None` to fit all data |
 | Fit Signal Target | `--target <ratio/voltage>` | `fit_target` | `'voltage'` | `'voltage'` (fits in-phase and out-of-phase $V_{in}, V_{out}$) or `'ratio'` (fits lock-in ratio $-V_{in}/V_{out}$) |
 | Leaking Correction | `--leaking [True/False]` | `apply_leaking_correction`| `True` | Applies complex instrumental leaking calibration to raw data |
@@ -117,8 +117,11 @@ Open `orthotropic_material.py` and modify the default arguments at the top:
 def run_simulation(
     FileNames_data='5_PE_N1_0p6GPa_radius_vertical_30k-30Hz_0p25pump_0p25probe_44mV_5X.txt',
     fit_parameter=True,
-    param_to_fit='sigma_x_2',      # Choose parameter to fit
-    initial_val=None,              # None automatically loads default
+    # Fit one parameter:
+    # param_to_fit='sigma_x_2',
+    # Or fit two parameters simultaneously:
+    param_to_fit=('sigma_y_2', 'alpha_T_2_z'),
+    initial_val=None,              # None automatically loads default(s)
     param_bounds=None,             # None automatically loads bounds
     fit_freq_range=(100, 10000),   # Fitting frequency range (Hz)
     fit_target='voltage',          # 'voltage' or 'ratio'
@@ -152,7 +155,12 @@ All specified higher-level parameters will override lower-level defaults across 
    python orthotropic_material.py --param sigma_z_2 --init 0.35 --target ratio
    ```
 
-4. **Fit with experimental optics overrides (e.g. 5X objective, custom beam offset):**
+4. **Fit two parameters simultaneously (e.g. in-plane thermal conductivity and cross-plane CTE):**
+   ```bash
+   python orthotropic_material.py --param sigma_y_2 alpha_T_2_z --target voltage
+   ```
+
+5. **Fit with experimental optics overrides (e.g. 5X objective, custom beam offset):**
    ```bash
    python orthotropic_material.py --param sigma_x_2 --w_rms 12.5e-6 --r_0 15.0e-6 --lens_magnification 5.0
    ```
@@ -161,7 +169,7 @@ All specified higher-level parameters will override lower-level defaults across 
 ```python
 from orthotropic_material import run_simulation
 
-# Execute simulation & fitting programmatically
+# Execute simulation & fitting programmatically (single parameter)
 res = run_simulation(
     FileNames_data='5_PE_N1_0p6GPa_radius_vertical_30k-30Hz_0p25pump_0p25probe_44mV_5X.txt',
     param_to_fit='sigma_x_2',
@@ -169,7 +177,16 @@ res = run_simulation(
     G_12=90e6,
     plot_results=False,
 )
-print("Fitted value:", res['fit_info']['fitted_value'])
+print("Fitted value:", res['fit_info']['fitted_value'])  # Returns float for 1 param
+
+# Fit two parameters simultaneously
+res_two = run_simulation(
+    FileNames_data='5_PE_N1_0p6GPa_radius_vertical_30k-30Hz_0p25pump_0p25probe_44mV_5X.txt',
+    param_to_fit=('sigma_y_2', 'alpha_T_2_z'),
+    fit_target='voltage',
+    plot_results=False,
+)
+print("Fitted values:", res_two['fit_info']['fitted_value'])  # Returns dict: {'sigma_y_2': ..., 'alpha_T_2_z': ...}
 ```
 
 ---

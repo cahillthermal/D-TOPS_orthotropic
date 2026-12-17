@@ -164,38 +164,44 @@ def fit_orthotropic(
           - 'exp_out_fit': experimental corrected out-of-phase voltage
     """
     # 1. Parameter validation
-    param_str = str(param_to_fit).strip()
-    param_upper = param_str.upper()
+    if isinstance(param_to_fit, str):
+        if ',' in param_to_fit:
+            params = [p.strip() for p in param_to_fit.split(',') if p.strip()]
+        else:
+            params = [param_to_fit.strip()]
+    elif isinstance(param_to_fit, (list, tuple)):
+        params = list(param_to_fit)
+    else:
+        params = [str(param_to_fit).strip()]
 
-    # The 9 elastic constants for orthotropic symmetry are fixed user parameters and never fitting parameters
     elastic_map = {ec.upper(): ec for ec in ORTHOTROPIC_ELASTIC_CONSTANTS}
-    if param_upper in elastic_map:
-        canon_ec = elastic_map[param_upper]
-        raise ValueError(
-            f"'{canon_ec}' is an elastic constant and cannot be used as a fitting parameter. "
-            f"An orthotropic symmetry material has 9 independent elastic constants "
-            f"({', '.join(ORTHOTROPIC_ELASTIC_CONSTANTS)}), which are fixed parameters entered by the user."
-        )
-
-    # sigma_1 and h_1 are fixed user parameters and never fitting parameters
-    if param_str.lower() in ('sigma_1', 'h_1'):
-        canon_name = 'sigma_1' if param_str.lower() == 'sigma_1' else 'h_1'
-        raise ValueError(
-            f"'{canon_name}' cannot be used as a fitting parameter. "
-            f"sigma_1 and h_1 are fixed parameters entered by the user."
-        )
-
-    if param_to_fit == 'G_12' or param_upper == 'G_12':
-        raise ValueError(
-            "G_12 (interface thermal conductance) cannot be used as a fitting parameter in D-TOPS analysis "
-            "(frequencies < 5 MHz lack sensitivity to G_12). Set G_12 as a fixed modeling parameter via G_12=<value> instead."
-        )
-
     sig = inspect.signature(calculate_theta_orthotropic)
-    if param_to_fit not in sig.parameters:
-        raise ValueError(
-            f"Unknown parameter '{param_to_fit}'. Must be a valid argument of calculate_theta_orthotropic."
-        )
+
+    for p in params:
+        p_str = str(p).strip()
+        p_upper = p_str.upper()
+        if p_upper in elastic_map:
+            canon_ec = elastic_map[p_upper]
+            raise ValueError(
+                f"'{canon_ec}' is an elastic constant and cannot be used as a fitting parameter. "
+                f"An orthotropic symmetry material has 9 independent elastic constants "
+                f"({', '.join(ORTHOTROPIC_ELASTIC_CONSTANTS)}), which are fixed parameters entered by the user."
+            )
+        if p_str.lower() in ('sigma_1', 'h_1'):
+            canon_name = 'sigma_1' if p_str.lower() == 'sigma_1' else 'h_1'
+            raise ValueError(
+                f"'{canon_name}' cannot be used as a fitting parameter. "
+                f"sigma_1 and h_1 are fixed parameters entered by the user."
+            )
+        if p_str == 'G_12' or p_upper == 'G_12':
+            raise ValueError(
+                "G_12 (interface thermal conductance) cannot be used as a fitting parameter in D-TOPS analysis "
+                "(frequencies < 5 MHz lack sensitivity to G_12). Set G_12 as a fixed modeling parameter via G_12=<value> instead."
+            )
+        if p not in sig.parameters:
+            raise ValueError(
+                f"Unknown parameter '{p}'. Must be a valid argument of calculate_theta_orthotropic."
+            )
 
     # 2. Read experimental data
     if FileNames_data is None or not str(FileNames_data).strip():
@@ -238,29 +244,62 @@ def fit_orthotropic(
         raise ValueError(f"No experimental frequency points found in range {fit_freq_range}")
 
     # 5. Resolve parameter initial guess and bounds
-
-    config = DEFAULT_PARAM_CONFIG.get(param_to_fit, {})
     if initial_val is None:
-        if param_to_fit in model_kwargs and model_kwargs[param_to_fit] is not None:
-            initial_val = float(model_kwargs[param_to_fit])
-        elif 'default' in config:
-            initial_val = float(config['default'])
-        else:
-            default_sig = sig.parameters[param_to_fit].default
-            if default_sig is not inspect.Parameter.empty:
-                initial_val = float(default_sig)
+        user_inits = [None] * len(params)
+    elif isinstance(initial_val, (int, float)):
+        user_inits = [float(initial_val)]
+    elif isinstance(initial_val, dict):
+        user_inits = [initial_val.get(p) for p in params]
+    else:
+        user_inits = list(initial_val)
+
+    user_bounds = []
+    if bounds is not None:
+        if isinstance(bounds, dict):
+            user_bounds = [bounds.get(p) for p in params]
+        elif len(params) == 1 and len(bounds) == 2 and isinstance(bounds[0], (int, float)):
+            user_bounds = [bounds]
+        elif len(params) == 2 and len(bounds) == 4 and isinstance(bounds[0], (int, float)):
+            user_bounds = [(bounds[0], bounds[1]), (bounds[2], bounds[3])]
+        elif isinstance(bounds[0], (tuple, list)):
+            user_bounds = list(bounds)
+        elif len(params) == 2 and len(bounds) == 2 and isinstance(bounds[0], (int, float)):
+            user_bounds = [bounds, bounds]
+
+    init_list = []
+    lb_list = []
+    ub_list = []
+
+    for i, p in enumerate(params):
+        cfg = DEFAULT_PARAM_CONFIG.get(p, {})
+        u_init = user_inits[i] if i < len(user_inits) else None
+        if u_init is None:
+            if p in model_kwargs and model_kwargs[p] is not None:
+                u_init = float(model_kwargs[p])
+            elif 'default' in cfg:
+                u_init = float(cfg['default'])
             else:
-                raise ValueError(f"No default value found for parameter '{param_to_fit}'. Please supply initial_val.")
+                default_sig = sig.parameters[p].default
+                if default_sig is not inspect.Parameter.empty:
+                    u_init = float(default_sig)
+                else:
+                    raise ValueError(f"No default value found for parameter '{p}'. Please supply initial_val.")
+        u_init = float(u_init)
 
-    if bounds is None:
-        if 'bounds' in config:
-            bounds = config['bounds']
-        else:
-            bounds = (max(1e-12, initial_val * 1e-3), initial_val * 1e3)
+        u_bound = user_bounds[i] if i < len(user_bounds) and user_bounds[i] is not None else None
+        if u_bound is None:
+            if 'bounds' in cfg:
+                u_bound = cfg['bounds']
+            else:
+                u_bound = (max(1e-12, u_init * 1e-3), u_init * 1e3)
 
-    lower_b, upper_b = bounds
-    if not (lower_b <= initial_val <= upper_b):
-        initial_val = np.clip(initial_val, lower_b, upper_b)
+        lb, ub = float(u_bound[0]), float(u_bound[1])
+        if not (lb <= u_init <= ub):
+            u_init = float(np.clip(u_init, lb, ub))
+
+        init_list.append(u_init)
+        lb_list.append(lb)
+        ub_list.append(ub)
 
     # 5. Frequency subsampling for optimization iterations (optional)
     if max_fit_points is not None and len(fd_fit) > max_fit_points:
@@ -292,8 +331,8 @@ def fit_orthotropic(
                 call_kwargs[k] = v
 
     def residuals(param_arr):
-        val = float(param_arr[0])
-        call_kwargs[param_to_fit] = val
+        for p, val in zip(params, param_arr):
+            call_kwargs[p] = float(val)
         theta, _, _, det_factor = calculate_theta_orthotropic(fd_opt, **call_kwargs)
 
         if fit_target.lower() == 'voltage':
@@ -311,29 +350,32 @@ def fit_orthotropic(
             return res_ratio
 
     # 7. Run non-linear least squares optimization
+    x_scale = [abs(v) if abs(v) > 0 else 1.0 for v in init_list]
     res = scipy.optimize.least_squares(
         residuals,
-        [initial_val],
-        bounds=([lower_b], [upper_b]),
-        x_scale=[abs(initial_val) if abs(initial_val) > 0 else 1.0],
+        init_list,
+        bounds=(lb_list, ub_list),
+        x_scale=x_scale,
         method='trf',
     )
 
-    fitted_value = float(res.x[0])
+    fitted_values = [float(x) for x in res.x]
+    for p, f_val in zip(params, fitted_values):
+        call_kwargs[p] = f_val
 
-    # 7. Evaluate model at fitted value
-    call_kwargs[param_to_fit] = fitted_value
+    # Evaluate model at fitted value
     sim_theta_fit, _, _, det_factor_fit = calculate_theta_orthotropic(fd_fit, **call_kwargs)
     sim_ratio_fit = -np.real(sim_theta_fit) / np.imag(sim_theta_fit)
     V_signal_fit = det_factor_fit * sim_theta_fit * V_SUM / np.sqrt(2.0)
     sim_in_fit = np.real(V_signal_fit)
     sim_out_fit = np.imag(V_signal_fit)
 
+    is_single = len(params) == 1
     return {
-        'param_to_fit': param_to_fit,
-        'fitted_value': fitted_value,
-        'initial_value': initial_val,
-        'bounds': bounds,
+        'param_to_fit': params[0] if is_single else params,
+        'fitted_value': fitted_values[0] if is_single else dict(zip(params, fitted_values)),
+        'initial_value': init_list[0] if is_single else dict(zip(params, init_list)),
+        'bounds': (lb_list[0], ub_list[0]) if is_single else list(zip(lb_list, ub_list)),
         'success': bool(res.success),
         'message': str(res.message),
         'res_obj': res,

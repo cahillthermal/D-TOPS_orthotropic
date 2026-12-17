@@ -13,8 +13,9 @@ from instrument_response import correct_instrument_response
 def run_simulation(
     FileNames_data=DEFAULT_DATA_FILENAME,
     fit_parameter=True,
-    param_to_fit='sigma_y_2',  # typically sigma_x_2 the in-plane thermal conductivity along x
-    # param_to_fit='alpha_T_2_z',  # or alpha_T_2_z the linear CTE along z (cross-plane)
+    #  typically sigma_x_2 the in-plane thermal conductivity along x and alpha_T_2_z the linear CTE along z (cross-plane)
+    #  enter as comma-separated list of strings 'sigma_y_2, alpha_T_2_z'   enter only one parameter to fit as a single string 'sigma_y_2' or 'alpha_T_2_z'
+    param_to_fit='sigma_y_2, alpha_T_2_z',     
     initial_val=None,
     param_bounds=None,
     fit_freq_range=(4e3, 200e3),
@@ -190,10 +191,16 @@ def run_simulation(
         fitted_val = fit_info['fitted_value']
         if 'active_parameters' in fit_info:
             active_kwargs.update(fit_info['active_parameters'])
-        active_kwargs[param_to_fit] = fitted_val
+        elif isinstance(param_to_fit, str):
+            active_kwargs[param_to_fit] = fitted_val
 
-        print(f"Initial Value       : {fit_info['initial_value']:.6e}")
-        print(f"Optimal Value       : {fitted_val:.6e}")
+        if isinstance(fit_info['fitted_value'], dict):
+            for p, v in fit_info['fitted_value'].items():
+                init_v = fit_info['initial_value'].get(p, 0.0)
+                print(f"Parameter '{p}': Initial = {init_v:.6e}, Optimal = {v:.6e}")
+        else:
+            print(f"Initial Value       : {fit_info['initial_value']:.6e}")
+            print(f"Optimal Value       : {fitted_val:.6e}")
         print(f"Optimization Status : {fit_info['message']}")
         print("=" * 65)
 
@@ -239,8 +246,12 @@ def run_simulation(
 
             title_str = f"Orthotropic Model Simulation vs Experiment ({FileNames_data})"
             if fit_parameter and fit_info:
+                if isinstance(fit_info['fitted_value'], dict):
+                    fit_str = ", ".join(f"{p} = {v:.4e}" for p, v in fit_info['fitted_value'].items())
+                else:
+                    fit_str = f"{param_to_fit} = {active_kwargs.get(param_to_fit, fitted_val):.4e}"
                 title_str = (
-                    f"D-TOPS Orthotropic Fit ({FileNames_data}): {param_to_fit} = {active_kwargs[param_to_fit]:.4e}\n"
+                    f"D-TOPS Orthotropic Fit ({FileNames_data}): {fit_str}\n"
                     f"Fit Range: {f'{fit_freq_range[0]:.1e} to {fit_freq_range[1]:.1e} Hz' if fit_freq_range else 'All'}"
                 )
             fig2.suptitle(title_str, fontsize=12, fontweight='bold')
@@ -326,18 +337,23 @@ if __name__ == '__main__':
     )
     fit_group.add_argument(
         '--param',
-        type=str,
+        nargs='+',
         default=None,
-        help='Parameter to fit (default: sigma_x_2; e.g. sigma_y_2, sigma_z_2, capac_2)',
+        help='Parameter(s) to fit (default: sigma_x_2; e.g. --param sigma_x_2 or --param sigma_x_2 alpha_T_2_z)',
     )
-    fit_group.add_argument('--init', type=float, default=None, help='Initial value for fitted parameter')
+    fit_group.add_argument(
+        '--init',
+        type=float,
+        nargs='+',
+        default=None,
+        help='Initial value(s) for fitted parameter(s)',
+    )
     fit_group.add_argument(
         '--bounds',
         type=float,
-        nargs=2,
+        nargs='+',
         default=None,
-        metavar=('LOWER', 'UPPER'),
-        help='Search bounds for fitted parameter (e.g. --bounds 0.01 10.0)',
+        help='Search bounds for fitted parameter(s): min max (1 param) or min1 max1 min2 max2 (2 params)',
     )
     fit_group.add_argument('--fmin', type=float, default=None, help='Minimum frequency for fitting (Hz)')
     fit_group.add_argument('--fmax', type=float, default=None, help='Maximum frequency for fitting (Hz)')
@@ -416,11 +432,16 @@ if __name__ == '__main__':
     if args.fit is not None:
         run_kwargs['fit_parameter'] = args.fit
     if args.param is not None:
-        run_kwargs['param_to_fit'] = args.param
+        run_kwargs['param_to_fit'] = args.param[0] if len(args.param) == 1 else args.param
     if args.init is not None:
-        run_kwargs['initial_val'] = args.init
+        run_kwargs['initial_val'] = args.init[0] if len(args.init) == 1 else args.init
     if args.bounds is not None:
-        run_kwargs['param_bounds'] = tuple(args.bounds)
+        if len(args.bounds) == 2:
+            run_kwargs['param_bounds'] = (args.bounds[0], args.bounds[1])
+        elif len(args.bounds) == 4:
+            run_kwargs['param_bounds'] = ((args.bounds[0], args.bounds[1]), (args.bounds[2], args.bounds[3]))
+        else:
+            run_kwargs['param_bounds'] = tuple(args.bounds)
     if args.fmin is not None or args.fmax is not None:
         run_kwargs['fit_freq_range'] = (args.fmin, args.fmax)
     if args.target is not None:
