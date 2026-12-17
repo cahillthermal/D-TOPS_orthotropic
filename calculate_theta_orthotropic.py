@@ -6,34 +6,34 @@ from simpson_inte import simpson_inte
 def calculate_theta_orthotropic(
     f,
     # Laser and optics parameters
-    w_rms=12.2e-6,   # TOPS 1.0  12.2
-    r_0=12.8e-6,
-    phi=0.0,  # 0.0 rad aligns beam offset along x-axis (direction of high thermal conductivity / polymer crystal alignment)
+    w_rms=13.5e-6*5/2,   # TOPS 1.0  12.2; TOPS 2.0  13.5 for 5x objective
+    r_0=13.5e-6*5/2,     # TOPS 1.0  12.8; TOPS 2.0  13.5 for 5x objective
+    phi=np.pi/2,  # 0.0 rad aligns beam offset along x-axis (direction of high thermal conductivity / polymer crystal alignment)
     A_0=None,
-    C_probe=-0.75,   # 0.75 for TOPS 1.0;  0.9 for TOPS 2.0
-    lens_magnification=5.0,
+    C_probe=-0.87,   # 0.75 for TOPS 1.0;  0.87 for TOPS 2.0
+    lens_magnification=2.0,
     lens_transmittance=0.87,
-    sample_absorbance=0.4,
-    incident_pump=0.25e-3,
-    w_1_d=0.90e-3,
+    sample_absorbance=0.38,# 0.38 for NbV
+    incident_pump=2.5e-3,
+    w_1_d=1.00e-3, # 1.0e-3 for TOPS 2.0 2x objective; 0.92 for 5x objective
     det_factor=None,
     # Layer 0 (Air)
-    sigma_0=0.028,
+    sigma_0=0.026,
     capac_0=1192.0,
     dndT_0=-9e-7,
-    flag_vacuum=0,
+    flag_vacuum=1,   # 1 if considering air dndT deflection, 0 for pure surface deformation
     # Layer 1 (Metal coating, e.g. Al)
-    h_1=80e-9,
-    sigma_1=20.0,  # thermal conductivity of NbV is 20 W/(m K); other parameters don't matter much
-    capac_1=2.42e6,
-    alpha_T_1=23.1e-6,
-    rho_1=2.70e3,
-    C11_0_1=107.4e9,
-    C12_0_1=60.5e9,
-    C44_0_1=28.3e9,
-    flag_texture=1,
+    h_1=50e-9,
+    sigma_1=20.0,     # thermal conductivity of NbV is 20 W/(m K); other parameters don't matter much
+    capac_1=2.65e6,  # for NbV; for Al use: capac_1=2.42e6
+    alpha_T_1=8e-6,  # for NbV; for Al use: alpha_T_1=23.1e-6
+    rho_1=7.5e3,     # for NbV; for Al use: rho_1=2.7e3  (not important in any case because quasi-static)
+    C11_0_1=240e9,   # for NbV; for Al use: c11=107e9; c12=60e9; c44=28e9
+    C12_0_1=126e9,
+    C44_0_1=36e9,
+    flag_texture=2,   # 1 for (111) texture, 2 for (110) texture; NbV is (110) textured, Al is (111) textured
     # Interface thermal conductance (W/m^2-K); set for modeling, defaults to 100e6 from PBD_orthotropic.m
-    G_12=100e6,
+    G_12=300e6,
     # Layer 2 (Highly oriented drawn polyethylene bulk material, semi-infinite)
     sigma_x_2=15.0,  # high in-plane thermal conductivity along polymer crystal draw direction (W/m-K)
     sigma_y_2=0.20,  # transverse in-plane thermal conductivity (W/m-K)

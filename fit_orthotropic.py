@@ -5,29 +5,100 @@ import scipy.optimize
 from calculate_theta_orthotropic import calculate_theta_orthotropic
 from datacorrection_complex_leaking import datacorrection_complex_leaking
 from GetData_out_in_ratio_f_VSUM import GetData_out_in_ratio_f_VSUM
+from instrument_response import correct_instrument_response
 
 
-DEFAULT_DATA_FILENAME = '5_PE_N1_0p6GPa_radius_vertical_30k-30Hz_0p25pump_0p25probe_44mV_5X.txt'
+DEFAULT_DATA_FILENAME = r"C:\Users\david\OneDrive\Data\TOPS_data\dec1526\asic_25c_2.txt"
+
+
+# The 9 independent elastic constants for orthotropic symmetry (Layer 2)
+ORTHOTROPIC_ELASTIC_CONSTANTS = (
+    'C11_2', 'C22_2', 'C33_2', 'C12_2', 'C13_2', 'C23_2', 'C44_2', 'C55_2', 'C66_2'
+)
+
+# Fixed user parameters that can never be fitting parameters
+NON_FITTABLE_PARAMS = set(ORTHOTROPIC_ELASTIC_CONSTANTS) | {'sigma_1', 'h_1', 'G_12'}
 
 
 # Default parameter values and bounds for common fitting candidates (oriented polyethylene)
+# Note: Elastic constants, sigma_1, and h_1 are fixed parameters entered by the user
+# and are never fitting parameters (they do not have bounds).
+#   following paramters are for drawn polyethylene (PE) with orientation along x-axis (draw direction):
+# DEFAULT_PARAM_CONFIG = {
+#     # Fitting candidates (bulk thermal properties)
+#     'sigma_x_2': {'default': 2.0, 'bounds': (0.5, 200.0)},
+#     'sigma_y_2': {'default': 0.40, 'bounds': (0.01, 10.0)},
+#     'sigma_z_2': {'default': 0.40, 'bounds': (0.01, 10.0)},
+#     'capac_2': {'default': 1.80e6, 'bounds': (5e5, 5e6)},
+#     'alpha_T_2_x': {'default': 30e-6, 'bounds': (-50e-6, 500e-6)},
+#     'alpha_T_2_y': {'default': 150e-6, 'bounds': (10e-6, 500e-6)},
+#     'alpha_T_2_z': {'default': 150e-6, 'bounds': (10e-6, 500e-6)},
+#     # Fixed parameters: 9 independent elastic constants for orthotropic symmetry (Layer 2)
+#     'C11_2': {'default': 80e9},
+#     'C22_2': {'default': 4.0e9},
+#     'C33_2': {'default': 4.0e9},
+#     'C12_2': {'default': 2.5e9},
+#     'C13_2': {'default': 2.5e9},
+#     'C23_2': {'default': 2.0e9},
+#     'C44_2': {'default': 1.0e9},
+#     'C55_2': {'default': 1.5e9},
+#     'C66_2': {'default': 1.5e9},
+#     # Fixed parameters: metal coating (Layer 1)
+#     'sigma_1': {'default': 20.0},
+#     'h_1': {'default': 50e-9},
+# }
+
+# # following is for (0001) SiC
+# DEFAULT_PARAM_CONFIG = {
+#     # Fitting candidates (bulk thermal properties)
+#     'sigma_x_2': {'default': 430, 'bounds': (200, 800.0)},
+#     'sigma_y_2': {'default': 430, 'bounds': (200, 800.0)},
+#     'sigma_z_2': {'default': 360, 'bounds': (200, 800.0)},
+#     'capac_2': {'default': 2.21e6, 'bounds': (1e6, 4e6)},
+#     'alpha_T_2_x': {'default': 2.3e-6, 'bounds': (1e-6, 10e-6)},
+#     'alpha_T_2_y': {'default': 2.3e-6, 'bounds': (1e-6, 10e-6)},
+#     'alpha_T_2_z': {'default': 2.3e-6, 'bounds': (1e-6, 10e-6)},
+#     # Fixed parameters: 9 independent elastic constants for orthotropic symmetry (Layer 2)
+#     'C11_2': {'default': 500e9},
+#     'C22_2': {'default': 500e9},  #c11=c22 for hexagonal symmetry
+#     'C33_2': {'default': 550e9},
+#     'C12_2': {'default': 110e9},
+#     'C13_2': {'default': 50e9},   #c13=c23 for hexagonal symmetry
+#     'C23_2': {'default': 50e9},
+#     'C44_2': {'default': 160e9},  #c44=c55 for hexagonal symmetry
+#     'C55_2': {'default': 160e9},
+#     'C66_2': {'default': 195e9},  # c66=(c11-c12)/2 for hexagonal symmetry
+#     # Fixed parameters: metal coating (Layer 1)
+#     'sigma_1': {'default': 20.0},
+#     'h_1': {'default': 50e-9},
+# }
+
+# following is for a-lane (112-bar0) SiC
 DEFAULT_PARAM_CONFIG = {
-    'sigma_x_2': {'default': 2.0, 'bounds': (0.5, 200.0)},
-    'sigma_y_2': {'default': 0.40, 'bounds': (0.01, 10.0)},
-    'sigma_z_2': {'default': 0.40, 'bounds': (0.01, 10.0)},
-    'capac_2': {'default': 1.80e6, 'bounds': (5e5, 5e6)},
-    'alpha_T_2_x': {'default': 30e-6, 'bounds': (-50e-6, 500e-6)},
-    'alpha_T_2_y': {'default': 150e-6, 'bounds': (10e-6, 500e-6)},
-    'alpha_T_2_z': {'default': 150e-6, 'bounds': (10e-6, 500e-6)},
-    'C11_2': {'default': 80e9, 'bounds': (10e9, 300e9)},
-    'C22_2': {'default': 4.0e9, 'bounds': (0.5e9, 20e9)},
-    'C33_2': {'default': 4.0e9, 'bounds': (0.5e9, 20e9)},
-    'C44_2': {'default': 1.0e9, 'bounds': (0.1e9, 10e9)},
-    'C55_2': {'default': 1.5e9, 'bounds': (0.1e9, 10e9)},
-    'C66_2': {'default': 1.5e9, 'bounds': (0.1e9, 10e9)},
-    'sigma_1': {'default': 20.0, 'bounds': (1.0, 500.0)},
-    'h_1': {'default': 80e-9, 'bounds': (10e-9, 500e-9)},
+    # Fitting candidates (bulk thermal properties)
+    'sigma_x_2': {'default': 350, 'bounds': (200, 800.0)},
+    'sigma_y_2': {'default': 430, 'bounds': (200, 800.0)},
+    'sigma_z_2': {'default': 430, 'bounds': (200, 800.0)},
+    'capac_2': {'default': 2.21e6, 'bounds': (1e6, 4e6)},
+    'alpha_T_2_x': {'default': 2.5e-6, 'bounds': (1e-6, 10e-6)},
+    'alpha_T_2_y': {'default': 2.5e-6, 'bounds': (1e-6, 10e-6)},
+    'alpha_T_2_z': {'default': 2.5e-6, 'bounds': (1e-6, 10e-6)},
+    # Fixed parameters: 9 independent elastic constants for orthotropic symmetry (Layer 2)
+    'C11_2': {'default': 550e9},
+    'C22_2': {'default': 500e9},  #c11=c22 for hexagonal symmetry
+    'C33_2': {'default': 500e9},
+    'C12_2': {'default': 50e9},
+    'C13_2': {'default': 50e9},   #c13=c23 for hexagonal symmetry
+    'C23_2': {'default': 110e9},
+    'C44_2': {'default': 195e9},  #c44=c55 for hexagonal symmetry
+    'C55_2': {'default': 160e9},
+    'C66_2': {'default': 160e9},  # c66=(c11-c12)/2 for hexagonal symmetry
+    # Fixed parameters: metal coating (Layer 1)
+    'sigma_1': {'default': 20.0},
+    'h_1': {'default': 50e-9},
 }
+# Alias for convenience
+default_param_config = DEFAULT_PARAM_CONFIG
 
 
 def fit_orthotropic(
@@ -51,7 +122,12 @@ def fit_orthotropic(
         Name or path of experimental data file (e.g. 'a1', 'pmma_35c.txt').
     param_to_fit : str
         Name of the unknown parameter to optimize. Default is 'sigma_x_2'.
-        Any parameter accepted by calculate_theta_orthotropic can be specified.
+        Candidates are bulk thermal parameters such as 'sigma_x_2', 'sigma_y_2',
+        'sigma_z_2', 'capac_2', 'alpha_T_2_x', 'alpha_T_2_y', 'alpha_T_2_z'.
+        Note: The 9 independent elastic constants (C11_2, C22_2, C33_2, C12_2,
+        C13_2, C23_2, C44_2, C55_2, C66_2), metal coating properties (sigma_1,
+        h_1), and interface conductance (G_12) are fixed parameters entered by the
+        user and can never be used as fitting parameters.
     initial_val : float or None
         Initial guess for the parameter. If None, uses default from model.
     bounds : tuple of (float, float) or None
@@ -88,7 +164,28 @@ def fit_orthotropic(
           - 'exp_out_fit': experimental corrected out-of-phase voltage
     """
     # 1. Parameter validation
-    if param_to_fit == 'G_12':
+    param_str = str(param_to_fit).strip()
+    param_upper = param_str.upper()
+
+    # The 9 elastic constants for orthotropic symmetry are fixed user parameters and never fitting parameters
+    elastic_map = {ec.upper(): ec for ec in ORTHOTROPIC_ELASTIC_CONSTANTS}
+    if param_upper in elastic_map:
+        canon_ec = elastic_map[param_upper]
+        raise ValueError(
+            f"'{canon_ec}' is an elastic constant and cannot be used as a fitting parameter. "
+            f"An orthotropic symmetry material has 9 independent elastic constants "
+            f"({', '.join(ORTHOTROPIC_ELASTIC_CONSTANTS)}), which are fixed parameters entered by the user."
+        )
+
+    # sigma_1 and h_1 are fixed user parameters and never fitting parameters
+    if param_str.lower() in ('sigma_1', 'h_1'):
+        canon_name = 'sigma_1' if param_str.lower() == 'sigma_1' else 'h_1'
+        raise ValueError(
+            f"'{canon_name}' cannot be used as a fitting parameter. "
+            f"sigma_1 and h_1 are fixed parameters entered by the user."
+        )
+
+    if param_to_fit == 'G_12' or param_upper == 'G_12':
         raise ValueError(
             "G_12 (interface thermal conductance) cannot be used as a fitting parameter in D-TOPS analysis "
             "(frequencies < 5 MHz lack sensitivity to G_12). Set G_12 as a fixed modeling parameter via G_12=<value> instead."
@@ -111,25 +208,8 @@ def fit_orthotropic(
 
     # 3. Leaking instrumental correction
     if apply_leaking_correction:
-        Amplitude_corrected_3 = -6.08e-09
-        Amplitude_corrected_2 = 1.18e-06
-        Amplitude_corrected_1 = 1.50e-04
-        Amplitude_corrected_0 = 1.0
-
-        delay_2 = 7.33e-12
-        delay_1 = -1.10e-05
-        delay_0 = 5.08e-03
-
-        complex_leaking = (
-            Amplitude_corrected_0
-            + Amplitude_corrected_1 * np.sqrt(fd)
-            + Amplitude_corrected_2 * np.sqrt(fd)**2
-            + Amplitude_corrected_3 * np.sqrt(fd)**3
-        ) * np.exp(1j * (delay_0 + delay_1 * fd + delay_2 * fd**2))
-
-        Vcorrected_in, Vcorrected_out, Vcorrected_ratio = (
-            datacorrection_complex_leaking(V_out_data, V_in_data, complex_leaking)
-        )
+        Vcorrected_in, Vcorrected_out, Vcorrected_ratio = correct_instrument_response(V_out_data, V_in_data, fd, method="physics")
+    
     else:
         Vcorrected_in = np.asarray(V_in_data, dtype=float)
         Vcorrected_out = np.asarray(V_out_data, dtype=float)
@@ -202,7 +282,14 @@ def fit_orthotropic(
         for k, v in DEFAULT_PARAM_CONFIG.items()
         if 'default' in v and k in sig.parameters
     }
-    call_kwargs.update({k: v for k, v in model_kwargs.items() if k in sig.parameters and v is not None})
+    # Update with model_kwargs, normalizing any elastic constants (e.g. c12_2 -> C12_2)
+    for k, v in model_kwargs.items():
+        if v is not None:
+            k_upper = k.upper()
+            if k_upper in elastic_map:
+                call_kwargs[elastic_map[k_upper]] = float(v)
+            elif k in sig.parameters:
+                call_kwargs[k] = v
 
     def residuals(param_arr):
         val = float(param_arr[0])

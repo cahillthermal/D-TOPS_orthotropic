@@ -78,12 +78,12 @@ These control the thermal, mechanical, and geometric properties of each layer:
 | Mass Density | `--rho_2 <float>` | `rho_2` | `970.0` kg/m$^3$ | Bulk mass density |
 | Axial CTE | `--alpha_T_2_x <float>` | `alpha_T_2_x` | `-10e-6` K$^{-1}$ | Linear thermal expansion coefficient along $x$ (negative for oriented PE) |
 | Transverse CTE ($y, z$) | `--alpha_T_2_y`, `--alpha_T_2_z` | `alpha_T_2_y`, `alpha_T_2_z` | `150e-6` K$^{-1}$ | Inter-chain van der Waals thermal expansion coefficients |
-| Elastic Constants | `--C11_2`, `--C22_2`, etc. | `C11_2`, `C22_2`, ... | See model | 9 elastic stiffness constants: $C_{11}=80$, $C_{22}=C_{33}=4.0$, $C_{44}=1.0$, $C_{55}=C_{66}=1.5$ GPa |
+| Elastic Constants | `--C11_2`, `--C22_2`, `--C33_2`, `--C12_2`, `--C13_2`, `--C23_2`, `--C44_2`, `--C55_2`, `--C66_2` | `C11_2`, `C22_2`, `C33_2`, `C12_2`, `C13_2`, `C23_2`, `C44_2`, `C55_2`, `C66_2` | See model | 9 independent elastic stiffness constants ($C_{11}=80$, $C_{22}=C_{33}=4.0$, $C_{12}=C_{13}=2.5$, $C_{23}=2.0$, $C_{44}=1.0$, $C_{55}=C_{66}=1.5$ GPa). Fixed parameters entered by user; never fitting parameters. |
 | **Interface (1/2)** | | | | |
-| Boundary Conductance | `--G_12 <float>` | `G_12` | `100e6` W/m$^2$-K | Interfacial conductance between metal coating and bulk substrate |
+| Boundary Conductance | `--G_12 <float>` | `G_12` | `100e6` W/m$^2$-K | Interfacial conductance between metal coating and bulk substrate (fixed modeling parameter) |
 | **Metal Coating (Layer 1)** | | | | |
-| Coating Thickness | `--h_1 <float>` | `h_1` | `85e-9` m | Metal transducer layer thickness |
-| Thermal Conductivity | `--sigma_1 <float>` | `sigma_1` | `165.0` W/m-K | Metal coating thermal conductivity (e.g. Al) |
+| Coating Thickness | `--h_1 <float>` | `h_1` | `80e-9` m | Metal transducer layer thickness (fixed parameter entered by user; never fitting parameter) |
+| Thermal Conductivity | `--sigma_1 <float>` | `sigma_1` | `20.0` W/m-K | Metal coating thermal conductivity (fixed parameter entered by user; never fitting parameter) |
 | Heat Capacity | `--capac_1 <float>` | `capac_1` | `2.42e6` J/m$^3$-K | Metal coating volumetric heat capacity |
 | Coating CTE | `--alpha_T_1 <float>` | `alpha_T_1` | `23.1e-6` K$^{-1}$ | Metal coating linear thermal expansion coefficient |
 | Coating Density | `--rho_1 <float>` | `rho_1` | `2.70e3` kg/m$^3$ | Metal coating mass density |

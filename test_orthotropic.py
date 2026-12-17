@@ -20,6 +20,7 @@ def test_calculate_theta_orthotropic_forward():
         w_rms=8.3e-6, r_0=9.8e-6,
         A_0=0.3e-3,
         h_1=85e-9, sigma_1=165.0, capac_1=2.42e6, alpha_T_1=23.1e-6, rho_1=2.70e3,
+        C11_0_1=107.4e9, C12_0_1=60.5e9, C44_0_1=28.3e9, flag_texture=1,
         sigma_x_2=0.2, sigma_y_2=0.3, sigma_z_2=0.4,
         capac_2=1.72e6, rho_2=980.0,
         alpha_T_2_x=20e-6, alpha_T_2_y=15e-6, alpha_T_2_z=30e-6,
@@ -194,6 +195,65 @@ def test_thermal_conductivity_hierarchy():
         DEFAULT_PARAM_CONFIG.update(orig_config)
 
 
+def test_elastic_constants_and_coating_not_fittable():
+    # Verify that all 9 elastic constants cannot be used as fitting parameters
+    nine_constants = [
+        'C11_2', 'C22_2', 'C33_2', 'C12_2', 'C13_2', 'C23_2', 'C44_2', 'C55_2', 'C66_2',
+        'c12_2', 'c13_2', 'c23_2'
+    ]
+    for param in nine_constants:
+        try:
+            fit_orthotropic('a1', param_to_fit=param)
+            assert False, f"Expected ValueError when fitting elastic constant {param}"
+        except ValueError as e:
+            assert "elastic constant and cannot be used as a fitting parameter" in str(e)
+
+    # Verify that sigma_1 and h_1 cannot be used as fitting parameters
+    for param in ('sigma_1', 'h_1', 'Sigma_1', 'H_1'):
+        try:
+            fit_orthotropic('a1', param_to_fit=param)
+            assert False, f"Expected ValueError when fitting {param}"
+        except ValueError as e:
+            assert "cannot be used as a fitting parameter" in str(e)
+
+
+def test_default_param_config_treatment_of_elastic_constants():
+    from fit_orthotropic import DEFAULT_PARAM_CONFIG, default_param_config, ORTHOTROPIC_ELASTIC_CONSTANTS
+    assert len(ORTHOTROPIC_ELASTIC_CONSTANTS) == 9
+    assert default_param_config is DEFAULT_PARAM_CONFIG
+
+    # All 9 elastic constants must be in DEFAULT_PARAM_CONFIG with defaults, but NO bounds
+    for ec in ORTHOTROPIC_ELASTIC_CONSTANTS:
+        assert ec in DEFAULT_PARAM_CONFIG, f"Missing {ec} in DEFAULT_PARAM_CONFIG"
+        assert 'default' in DEFAULT_PARAM_CONFIG[ec]
+        assert 'bounds' not in DEFAULT_PARAM_CONFIG[ec], f"{ec} should not have bounds"
+
+    # sigma_1 and h_1 must also have defaults but NO bounds
+    assert 'sigma_1' in DEFAULT_PARAM_CONFIG
+    assert 'bounds' not in DEFAULT_PARAM_CONFIG['sigma_1']
+    assert 'h_1' in DEFAULT_PARAM_CONFIG
+    assert 'bounds' not in DEFAULT_PARAM_CONFIG['h_1']
+
+
+def test_user_fixed_elastic_constants_propagation():
+    from orthotropic_material import run_simulation
+    # Test setting fixed elastic constants, sigma_1, and h_1 directly in run_simulation
+    res = run_simulation(
+        fit_parameter=False,
+        plot_results=False,
+        C12_2=3.1e9,
+        C13_2=3.2e9,
+        C23_2=2.8e9,
+        sigma_1=45.0,
+        h_1=95e-9,
+    )
+    assert res['active_parameters']['C12_2'] == 3.1e9
+    assert res['active_parameters']['C13_2'] == 3.2e9
+    assert res['active_parameters']['C23_2'] == 2.8e9
+    assert res['active_parameters']['sigma_1'] == 45.0
+    assert res['active_parameters']['h_1'] == 95e-9
+
+
 if __name__ == '__main__':
     print("Running test_simpson_inte_basic...")
     test_simpson_inte_basic()
@@ -211,4 +271,10 @@ if __name__ == '__main__':
     test_parameter_cascading_and_run_simulation()
     print("Running test_thermal_conductivity_hierarchy...")
     test_thermal_conductivity_hierarchy()
+    print("Running test_elastic_constants_and_coating_not_fittable...")
+    test_elastic_constants_and_coating_not_fittable()
+    print("Running test_default_param_config_treatment_of_elastic_constants...")
+    test_default_param_config_treatment_of_elastic_constants()
+    print("Running test_user_fixed_elastic_constants_propagation...")
+    test_user_fixed_elastic_constants_propagation()
     print("All tests passed successfully!")

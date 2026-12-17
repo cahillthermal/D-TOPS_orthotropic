@@ -7,21 +7,34 @@ from calculate_theta_orthotropic import calculate_theta_orthotropic
 from datacorrection_complex_leaking import datacorrection_complex_leaking
 from fit_orthotropic import fit_orthotropic, DEFAULT_DATA_FILENAME, DEFAULT_PARAM_CONFIG
 from GetData_out_in_ratio_f_VSUM import GetData_out_in_ratio_f_VSUM
+from instrument_response import correct_instrument_response
 
 
 def run_simulation(
     FileNames_data=DEFAULT_DATA_FILENAME,
     fit_parameter=True,
-    param_to_fit='sigma_x_2',
+    param_to_fit='sigma_y_2',  # typically sigma_x_2 the in-plane thermal conductivity along x
+    # param_to_fit='alpha_T_2_z',  # or alpha_T_2_z the linear CTE along z (cross-plane)
     initial_val=None,
     param_bounds=None,
-    fit_freq_range=(0.1e3, 10e3),
-    fit_target='ratio',
+    fit_freq_range=(4e3, 200e3),
+    fit_target='voltage',
     G_12=None,
+    sigma_1=None,
+    h_1=None,
+    C11_2=None,
+    C22_2=None,
+    C33_2=None,
+    C12_2=None,
+    C13_2=None,
+    C23_2=None,
+    C44_2=None,
+    C55_2=None,
+    C66_2=None,
     max_fit_points=None,
     plot_results=True,
-    sim_freq_range=(30, 30e3),
-    sim_num_freq=40,
+    sim_freq_range=(4e3, 400e3),
+    sim_num_freq=30,
     apply_leaking_correction=True,
     **model_kwargs,
 ):
@@ -37,7 +50,10 @@ def run_simulation(
     fit_parameter : bool
         If True, optimizes param_to_fit to best match experimental data.
     param_to_fit : str
-        Name of parameter to fit (e.g. 'sigma_x_2', 'sigma_y_2', 'sigma_z_2', 'G_12', etc.).
+        Name of parameter to fit (e.g. 'sigma_x_2', 'sigma_y_2', 'sigma_z_2', 'capac_2', 'alpha_T_2_x', etc.).
+        Note: The 9 independent elastic constants (C11_2, C22_2, C33_2, C12_2, C13_2, C23_2, C44_2, C55_2, C66_2),
+        coating parameters (sigma_1, h_1), and interface conductance (G_12) are fixed parameters
+        entered by the user and cannot be used as fitting parameters.
     initial_val : float or None
         Initial guess for the fitted parameter.
     param_bounds : tuple of (float, float) or None
@@ -46,6 +62,15 @@ def run_simulation(
         (f_min, f_max) frequency range for parameter fitting (Hz).
     fit_target : {'ratio', 'voltage'}
         Objective to optimize: 'ratio' (-Vin/Vout) or 'voltage' (Vin and Vout).
+    G_12 : float or None
+        Thermal boundary conductance at coating/bulk interface (W/m^2-K). Fixed user parameter.
+    sigma_1 : float or None
+        Metal coating thermal conductivity (W/m-K). Fixed user parameter.
+    h_1 : float or None
+        Metal coating thickness (m). Fixed user parameter.
+    C11_2, C22_2, C33_2, C12_2, C13_2, C23_2, C44_2, C55_2, C66_2 : float or None
+        The 9 independent elastic stiffness constants of the orthotropic bulk material (Pa).
+        Fixed parameters entered by the user.
     plot_results : bool
         If True, generates comparison plots.
     sim_freq_range : tuple of (float, float)
@@ -66,15 +91,42 @@ def run_simulation(
     fit_info = None
     # Parameter cascading priority:
     # 1. Base defaults from DEFAULT_PARAM_CONFIG in fit_orthotropic.py
-    # 2. Overridden by explicit keyword arguments in model_kwargs and G_12
+    # 2. Overridden by explicit keyword arguments and model_kwargs
     active_kwargs = {
         k: v['default']
         for k, v in DEFAULT_PARAM_CONFIG.items()
         if 'default' in v
     }
+    # Update from model_kwargs
     active_kwargs.update({k: v for k, v in model_kwargs.items() if v is not None})
-    if G_12 is not None:
-        active_kwargs['G_12'] = G_12
+
+    # Fixed user parameters explicitly passed take precedence
+    user_fixed = {
+        'G_12': G_12,
+        'sigma_1': sigma_1,
+        'h_1': h_1,
+        'C11_2': C11_2,
+        'C22_2': C22_2,
+        'C33_2': C33_2,
+        'C12_2': C12_2,
+        'C13_2': C13_2,
+        'C23_2': C23_2,
+        'C44_2': C44_2,
+        'C55_2': C55_2,
+        'C66_2': C66_2,
+    }
+    active_kwargs.update({k: v for k, v in user_fixed.items() if v is not None})
+
+    # Normalize any elastic constant aliases passed in model_kwargs (e.g. c12_2 -> C12_2)
+    elastic_map = {
+        'C11_2': 'C11_2', 'C22_2': 'C22_2', 'C33_2': 'C33_2',
+        'C12_2': 'C12_2', 'C13_2': 'C13_2', 'C23_2': 'C23_2',
+        'C44_2': 'C44_2', 'C55_2': 'C55_2', 'C66_2': 'C66_2',
+    }
+    for k, v in list(active_kwargs.items()):
+        ku = k.upper()
+        if ku in elastic_map and k != elastic_map[ku]:
+            active_kwargs[elastic_map[ku]] = v
 
     # 1. Experimental data loading (if requested or available)
     exp_loaded = False
@@ -89,28 +141,14 @@ def run_simulation(
             V_out_data, V_in_data, V_ratio_data, V_SUM_data, fd = (
                 GetData_out_in_ratio_f_VSUM(FileNames_data)
             )
+            V_out_data = V_out_data-0.40e-6*fd/5e5       # correction for coherent pickup for 2 V amplitude drive used Dec 15, 2026
+            V_in_data = V_in_data-0.27e-6*fd/5e5
             V_SUM = float(np.mean(V_SUM_data) * 4.0)
 
             if apply_leaking_correction:
-                Amplitude_corrected_3 = -6.08e-09
-                Amplitude_corrected_2 = 1.18e-06
-                Amplitude_corrected_1 = 1.50e-04
-                Amplitude_corrected_0 = 1.0
+                Vcorrected_in, Vcorrected_out, Vcorrected_ratio = correct_instrument_response(V_out_data, V_in_data, fd, method="physics")
 
-                delay_2 = 7.33e-12
-                delay_1 = -1.10e-05
-                delay_0 = 5.08e-03
 
-                complex_leaking = (
-                    Amplitude_corrected_0
-                    + Amplitude_corrected_1 * np.sqrt(fd)
-                    + Amplitude_corrected_2 * np.sqrt(fd)**2
-                    + Amplitude_corrected_3 * np.sqrt(fd)**3
-                ) * np.exp(1j * (delay_0 + delay_1 * fd + delay_2 * fd**2))
-
-                Vcorrected_in, Vcorrected_out, Vcorrected_ratio = (
-                    datacorrection_complex_leaking(V_out_data, V_in_data, complex_leaking)
-                )
             else:
                 Vcorrected_in = np.asarray(V_in_data, dtype=float)
                 Vcorrected_out = np.asarray(V_out_data, dtype=float)
@@ -333,18 +371,18 @@ if __name__ == '__main__':
     mat_group.add_argument('--alpha_T_2_x', type=float, default=None, help='Linear CTE along x (1/K)')
     mat_group.add_argument('--alpha_T_2_y', type=float, default=None, help='Linear CTE along y (1/K)')
     mat_group.add_argument('--alpha_T_2_z', type=float, default=None, help='Linear CTE along z (1/K)')
-    mat_group.add_argument('--C11_2', type=float, default=None, help='Elastic stiffness constant C11_2 (Pa)')
-    mat_group.add_argument('--C22_2', type=float, default=None, help='Elastic stiffness constant C22_2 (Pa)')
-    mat_group.add_argument('--C33_2', type=float, default=None, help='Elastic stiffness constant C33_2 (Pa)')
-    mat_group.add_argument('--C12_2', type=float, default=None, help='Elastic stiffness constant C12_2 (Pa)')
-    mat_group.add_argument('--C13_2', type=float, default=None, help='Elastic stiffness constant C13_2 (Pa)')
-    mat_group.add_argument('--C23_2', type=float, default=None, help='Elastic stiffness constant C23_2 (Pa)')
-    mat_group.add_argument('--C44_2', type=float, default=None, help='Elastic stiffness constant C44_2 (Pa)')
-    mat_group.add_argument('--C55_2', type=float, default=None, help='Elastic stiffness constant C55_2 (Pa)')
-    mat_group.add_argument('--C66_2', type=float, default=None, help='Elastic stiffness constant C66_2 (Pa)')
-    mat_group.add_argument('--G_12', type=float, default=None, help='Thermal boundary conductance at coating/bulk interface (W/m^2-K)')
-    mat_group.add_argument('--h_1', type=float, default=None, help='Metal coating thickness (m)')
-    mat_group.add_argument('--sigma_1', type=float, default=None, help='Metal coating thermal conductivity (W/m-K)')
+    mat_group.add_argument('--C11_2', '--c11_2', dest='C11_2', type=float, default=None, help='Elastic stiffness constant C11_2 (Pa; fixed user parameter)')
+    mat_group.add_argument('--C22_2', '--c22_2', dest='C22_2', type=float, default=None, help='Elastic stiffness constant C22_2 (Pa; fixed user parameter)')
+    mat_group.add_argument('--C33_2', '--c33_2', dest='C33_2', type=float, default=None, help='Elastic stiffness constant C33_2 (Pa; fixed user parameter)')
+    mat_group.add_argument('--C12_2', '--c12_2', dest='C12_2', type=float, default=None, help='Elastic stiffness constant C12_2 (Pa; fixed user parameter)')
+    mat_group.add_argument('--C13_2', '--c13_2', dest='C13_2', type=float, default=None, help='Elastic stiffness constant C13_2 (Pa; fixed user parameter)')
+    mat_group.add_argument('--C23_2', '--c23_2', dest='C23_2', type=float, default=None, help='Elastic stiffness constant C23_2 (Pa; fixed user parameter)')
+    mat_group.add_argument('--C44_2', '--c44_2', dest='C44_2', type=float, default=None, help='Elastic stiffness constant C44_2 (Pa; fixed user parameter)')
+    mat_group.add_argument('--C55_2', '--c55_2', dest='C55_2', type=float, default=None, help='Elastic stiffness constant C55_2 (Pa; fixed user parameter)')
+    mat_group.add_argument('--C66_2', '--c66_2', dest='C66_2', type=float, default=None, help='Elastic stiffness constant C66_2 (Pa; fixed user parameter)')
+    mat_group.add_argument('--G_12', type=float, default=None, help='Thermal boundary conductance at coating/bulk interface (W/m^2-K; fixed user parameter)')
+    mat_group.add_argument('--h_1', type=float, default=None, help='Metal coating thickness (m; fixed user parameter)')
+    mat_group.add_argument('--sigma_1', type=float, default=None, help='Metal coating thermal conductivity (W/m-K; fixed user parameter)')
     mat_group.add_argument('--capac_1', type=float, default=None, help='Metal coating volumetric heat capacity (J/m^3-K)')
     mat_group.add_argument('--alpha_T_1', type=float, default=None, help='Metal coating linear CTE (1/K)')
     mat_group.add_argument('--rho_1', type=float, default=None, help='Metal coating mass density (kg/m^3)')
