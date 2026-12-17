@@ -14,7 +14,8 @@ def run_simulation(
     FileNames_data=DEFAULT_DATA_FILENAME,
     fit_parameter=True,
     #  typically sigma_x_2 the in-plane thermal conductivity along x and alpha_T_2_z the linear CTE along z (cross-plane)
-    #  enter as comma-separated list of strings 'sigma_y_2, alpha_T_2_z'   enter only one parameter to fit as a single string 'sigma_y_2' or 'alpha_T_2_z'
+    #  enter as comma-separated list of strings 'sigma_y_2, alpha_T_2_z'  
+    #  enter only one parameter to fit as a single string, e.g.,  'sigma_y_2' or 'alpha_T_2_z'
     param_to_fit='sigma_y_2, alpha_T_2_z',     
     initial_val=None,
     param_bounds=None,
